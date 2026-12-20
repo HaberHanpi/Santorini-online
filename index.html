@@ -664,6 +664,8 @@
     gap: 12px;
     min-width: 0;
   }
+  .players.is-online { grid-template-columns: 1fr; gap: 8px; }
+  .players.is-online .player-card { width: 100%; }
   .player-card {
     --pc: var(--red);
     --pc-deep: var(--red-deep);
@@ -730,6 +732,8 @@
     line-height: 1.15;
     letter-spacing: .04em;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .player-meta {
     color: currentColor;
@@ -740,6 +744,22 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .player-rating {
+    display: none;
+    flex: none;
+    align-items: center;
+    padding: 4px 7px;
+    border-radius: 999px;
+    background: rgba(15, 45, 64, .065);
+    color: #365569;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .players.is-online .player-rating { display: inline-flex; }
+  .player-card.is-active .player-rating { background: rgba(255, 255, 255, .18); color: #fff; }
   .player-state {
     flex: none;
     padding: 3px 6px;
@@ -958,6 +978,18 @@
   .online-choice:active { transform: translateY(0); }
   .online-choice:focus-visible { outline: 3px solid rgba(209, 148, 46, .72); outline-offset: 3px; }
   .online-choice:disabled { opacity: .6; cursor: wait; transform: none; box-shadow: none; }
+  .online-choice--match {
+    border-color: rgba(255, 255, 255, .24);
+    background: linear-gradient(145deg, #127795 0%, #0b4d6a 100%);
+    color: #fff;
+    box-shadow: 0 11px 24px rgba(9, 58, 83, .26), inset 0 1px 0 rgba(255, 255, 255, .2);
+  }
+  .online-choice--match .online-choice-icon { background: rgba(255, 255, 255, .17); color: #ffe1a8; }
+  .online-choice--match .online-choice-copy small { opacity: .78; }
+  .online-choice--match:hover {
+    border-color: rgba(255, 255, 255, .42);
+    box-shadow: 0 15px 29px rgba(9, 58, 83, .34), inset 0 1px 0 rgba(255, 255, 255, .24);
+  }
   .online-choice-icon {
     display: grid;
     place-items: center;
@@ -1075,6 +1107,146 @@
   .online-room-status { min-height: 18px; margin: 12px 0 0; color: #526c7d; font-size: 12.5px; font-weight: 700; line-height: 1.5; }
   .online-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 15px; }
   .online-dialog-actions .btn { padding: 10px 15px; font-size: 12.5px; }
+  .online-entry-links { margin: 11px 0 0; }
+  .online-entry-links .text-btn { color: #0e6788; }
+
+  /* ── Accounts, auth dialogs & leaderboard ─────────────── */
+  .account-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border: 1px solid rgba(15, 45, 64, .08);
+    border-radius: 16px;
+    background: rgba(15, 45, 64, .045);
+  }
+  .account-badge {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #0f6f8c 0%, #0b4e6c 100%);
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    box-shadow: 0 4px 10px rgba(10, 60, 85, .2);
+  }
+  .account-info { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+  .account-info strong {
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 800;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .account-info span { color: #61798a; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .account-logout {
+    appearance: none;
+    flex: none;
+    padding: 5px 6px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: #8a4b3a;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .account-logout:hover { background: rgba(180, 70, 45, .08); }
+  .account-logout:disabled { opacity: .4; cursor: not-allowed; }
+  .account-logout:focus-visible { outline: 3px solid rgba(209, 148, 46, .62); outline-offset: 2px; }
+
+  .auth-modal { width: min(92vw, 430px); }
+  .auth-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin: 0 0 14px;
+    padding: 4px;
+    border-radius: 14px;
+    background: rgba(15, 45, 64, .06);
+  }
+  .auth-tab {
+    appearance: none;
+    padding: 9px 8px;
+    border: 0;
+    border-radius: 11px;
+    background: transparent;
+    color: #607788;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background .2s ease, color .2s ease, box-shadow .2s ease;
+  }
+  .auth-tab.is-active { background: #fffdf8; color: #0e5876; box-shadow: 0 2px 8px rgba(15, 45, 64, .12); }
+  .auth-tab:focus-visible { outline: 3px solid rgba(209, 148, 46, .62); outline-offset: 2px; }
+  .auth-field { margin-bottom: 11px; }
+  .auth-label { display: block; margin: 0 0 6px; color: #365569; font-size: 12.5px; font-weight: 800; }
+  .auth-input {
+    width: 100%;
+    height: 44px;
+    padding: 0 12px;
+    border: 1px solid rgba(15, 45, 64, .16);
+    border-radius: 12px;
+    outline: none;
+    background: #fffdf8;
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .auth-input:focus { border-color: #1b8cae; box-shadow: 0 0 0 4px rgba(27, 140, 174, .14); }
+  .auth-input:disabled { opacity: .6; }
+  .auth-hint { margin: 5px 0 0; color: #7b8c99; font-size: 11px; line-height: 1.5; }
+  .auth-submit { width: 100%; height: 44px; margin-top: 6px; border-radius: 14px; }
+  .auth-modal .online-note { margin-top: 12px; }
+
+  .leaderboard-head, .leaderboard-row {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 64px 78px;
+    gap: 8px;
+    align-items: center;
+  }
+  .leaderboard-head {
+    padding: 0 10px 8px;
+    border-bottom: 1px solid rgba(15, 45, 64, .08);
+    color: #8a9ba7;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .06em;
+  }
+  .leaderboard-head span:nth-child(3), .leaderboard-head span:nth-child(4) { text-align: right; }
+  .leaderboard-list {
+    max-height: 340px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(15, 45, 64, .2) transparent;
+  }
+  .leaderboard-row {
+    padding: 10px;
+    border-bottom: 1px solid rgba(15, 45, 64, .06);
+    color: #365569;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .leaderboard-row:last-child { border-bottom: 0; }
+  .leaderboard-row.is-me { border-radius: 10px; background: rgba(15, 108, 139, .08); }
+  .leaderboard-rank { color: #7a8b98; font-family: var(--font-display); font-size: 16px; font-weight: 700; text-align: center; }
+  .leaderboard-row.is-podium .leaderboard-rank { color: #b57a1e; }
+  .leaderboard-player { min-width: 0; overflow: hidden; color: var(--ink); font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+  .leaderboard-rating { color: #0e5876; font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-weight: 800; text-align: right; }
+  .leaderboard-record { color: #6f8392; font-size: 11px; text-align: right; white-space: nowrap; }
+  .leaderboard-empty { margin: 20px 0 6px; color: #718694; font-size: 13px; line-height: 1.6; text-align: center; }
 
   /* ── Result overlay ───────────────────────────────────── */
   .result {
@@ -1133,6 +1305,20 @@
     font-size: 13.5px;
     line-height: 1.65;
   }
+  .result-elo {
+    max-width: 285px;
+    margin: -6px auto 17px;
+    padding: 8px 11px;
+    border: 1px solid rgba(15, 45, 64, .07);
+    border-radius: 13px;
+    background: rgba(15, 45, 64, .05);
+    color: #365569;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.65;
+  }
+  .result-elo .elo-up { color: #197a57; font-weight: 800; }
+  .result-elo .elo-down { color: #a94534; font-weight: 800; }
   .result-actions {
     display: flex;
     align-items: center;
@@ -1449,6 +1635,7 @@
     .result-icon { width: 56px; height: 56px; margin-bottom: 10px; }
     .result-icon svg { width: 29px; height: 29px; }
     .result-text { font-size: 13px; margin-bottom: 17px; }
+    .result-elo { margin: -4px auto 15px; padding: 7px 9px; font-size: 11.5px; }
     dialog.modal { border-radius: 22px; }
     .modal-head { padding: 19px 18px 10px; }
     .modal-head h2 { font-size: 24px; }
@@ -1465,6 +1652,16 @@
     .online-room-box { padding: 14px; }
     .online-room-code { font-size: 32px; }
     .online-link-input { font-size: 11px; }
+    .account-bar { padding: 9px 10px; gap: 8px; }
+    .account-badge { width: 30px; height: 30px; font-size: 15px; }
+    .account-info strong { font-size: 13px; }
+    .account-info span { font-size: 10.5px; }
+    .auth-modal .modal-body { padding-bottom: 18px; }
+    .leaderboard-head, .leaderboard-row { grid-template-columns: 34px minmax(0, 1fr) 50px 64px; gap: 4px; }
+    .leaderboard-head { padding-left: 6px; padding-right: 6px; }
+    .leaderboard-row { padding: 9px 6px; font-size: 11.5px; }
+    .leaderboard-rank { font-size: 15px; }
+    .leaderboard-record { font-size: 10.5px; }
   }
   @media (max-width: 430px) {
     .topbar { gap: 8px; }
@@ -1581,6 +1778,7 @@
             <p class="eyebrow">对局结束</p>
             <h2 class="result-title" id="resultTitle">红方获胜</h2>
             <p class="result-text" id="resultText"></p>
+            <p class="result-elo" id="resultElo" hidden></p>
             <div class="result-actions">
               <button class="btn btn-gold" id="resultAgain" type="button">再来一局</button>
               <button class="btn btn-ghost" id="resultUndo" type="button">悔棋</button>
@@ -1614,15 +1812,16 @@
         </ol>
       </section>
 
-      <section class="players" aria-label="双方棋手">
+      <section class="players" id="players" aria-label="双方棋手">
         <div class="player-card red" id="playerCardRed">
           <span class="player-avatar" aria-hidden="true">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="7.2" r="3.6" fill="currentColor"/><path d="M5.2 21c.4-4.7 3-7.3 6.8-7.3s6.4 2.6 6.8 7.3H5.2Z" fill="currentColor"/></svg>
           </span>
           <div class="player-copy">
-            <span class="player-name">红方</span>
-            <span class="player-meta">先手</span>
+            <span class="player-name" id="playerNameRed">红方</span>
+            <span class="player-meta" id="playerMetaRed">先手</span>
           </div>
+          <span class="player-rating" id="playerRatingRed" hidden>1200 分</span>
           <span class="player-state" id="playerStateRed">行动中</span>
         </div>
         <div class="player-card blue" id="playerCardBlue">
@@ -1630,9 +1829,10 @@
             <svg viewBox="0 0 24 24"><circle cx="12" cy="7.2" r="3.6" fill="currentColor"/><path d="M5.2 21c.4-4.7 3-7.3 6.8-7.3s6.4 2.6 6.8 7.3H5.2Z" fill="currentColor"/></svg>
           </span>
           <div class="player-copy">
-            <span class="player-name">蓝方</span>
-            <span class="player-meta">后手</span>
+            <span class="player-name" id="playerNameBlue">蓝方</span>
+            <span class="player-meta" id="playerMetaBlue">后手</span>
           </div>
+          <span class="player-rating" id="playerRatingBlue" hidden>1200 分</span>
           <span class="player-state" id="playerStateBlue">等待</span>
         </div>
       </section>
@@ -1733,8 +1933,30 @@
     </button>
   </div>
   <div class="modal-body">
+    <div class="account-bar" id="accountBar" hidden>
+      <span class="account-badge" id="accountInitial" aria-hidden="true">玩</span>
+      <div class="account-info">
+        <strong id="accountName">玩家</strong>
+        <span id="accountStats">1200 分 · 0 胜 0 负</span>
+      </div>
+      <button class="account-logout" id="logoutBtn" type="button">退出登录</button>
+    </div>
     <section id="onlineEntryPanel">
-      <p class="online-lead">创建房间，把房间号或邀请链接发给好友。好友加入后双方自动进入同一局，红方先手。</p>
+      <p class="online-lead">进入匹配大厅，系统按到达顺序为你寻找对手并自动开局；也可以创建房间，邀请好友来一场。每局结束按 Elo 结算天梯分。</p>
+
+      <button class="online-choice online-choice--match" id="quickMatchBtn" type="button">
+        <span class="online-choice-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M13 2 4 13h6l-1 9 9-12h-6l1-8Z" fill="currentColor"/></svg>
+        </span>
+        <span class="online-choice-copy">
+          <strong id="quickMatchLabel">快速匹配</strong>
+          <small>进入匹配大厅，寻找一位对手立即开局</small>
+        </span>
+        <span class="online-choice-arrow" aria-hidden="true">→</span>
+      </button>
+
+      <div class="online-divider">或者邀请好友约战</div>
+
       <button class="online-choice" id="createRoomBtn" type="button">
         <span class="online-choice-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -1755,6 +1977,10 @@
           <button class="btn btn-primary" id="joinRoomBtn" type="submit">加入</button>
         </div>
       </form>
+
+      <div class="online-entry-links">
+        <button class="text-btn" id="leaderboardBtn" type="button">查看 Elo 排行榜</button>
+      </div>
 
       <p class="online-note">创建或加入房间会替换当前本地棋局。联机对战需要通过部署后的网页地址使用；每局支持两位玩家。</p>
       <p class="online-error" id="onlineError" role="alert" hidden></p>
@@ -1782,6 +2008,68 @@
   </div>
 </dialog>
 
+<dialog class="modal auth-modal" id="authDialog" aria-labelledby="authTitle">
+  <div class="modal-head">
+    <div>
+      <p class="eyebrow">ACCOUNT · 天梯账号</p>
+      <h2 id="authTitle">登录 / 注册</h2>
+    </div>
+    <button class="icon-close" type="button" data-close="authDialog" aria-label="关闭账号面板">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="auth-tabs" role="tablist" aria-label="账号操作">
+      <button class="auth-tab is-active" id="authLoginTab" type="button" role="tab" aria-selected="true" data-auth-mode="login">登录</button>
+      <button class="auth-tab" id="authRegisterTab" type="button" role="tab" aria-selected="false" data-auth-mode="register">注册新账号</button>
+    </div>
+    <form id="authForm" novalidate>
+      <div class="auth-field">
+        <label class="auth-label" for="authUsername">用户名</label>
+        <input class="auth-input" id="authUsername" name="username" type="text" maxlength="16" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="例如 santorini_fan">
+        <p class="auth-hint">3–16 位中文、字母、数字或下划线</p>
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="authPassword">密码</label>
+        <input class="auth-input" id="authPassword" name="password" type="password" maxlength="72" autocomplete="current-password" placeholder="至少 6 位">
+        <p class="auth-hint">6–72 位，请使用只有你知道的密码</p>
+      </div>
+      <div class="auth-field" id="authConfirmWrap" hidden>
+        <label class="auth-label" for="authConfirm">确认密码</label>
+        <input class="auth-input" id="authConfirm" name="confirm" type="password" maxlength="72" autocomplete="new-password" placeholder="再输入一次密码">
+      </div>
+      <p class="online-error" id="authError" role="alert" hidden></p>
+      <button class="btn btn-primary auth-submit" id="authSubmit" type="submit">登录</button>
+    </form>
+    <p class="online-note">注册后自动登录。联机对局结束后按 Elo 更新评分：新账号初始 1200 分，K = 32，最低 100 分；未完成的对局不计分。</p>
+  </div>
+</dialog>
+
+<dialog class="modal online-modal" id="leaderboardDialog" aria-labelledby="leaderboardTitle">
+  <div class="modal-head">
+    <div>
+      <p class="eyebrow">ELO LADDER · 天梯排行</p>
+      <h2 id="leaderboardTitle">排行榜</h2>
+    </div>
+    <button class="icon-close" type="button" data-close="leaderboardDialog" aria-label="关闭排行榜">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <p class="online-lead" id="leaderboardLead">新账号 1200 分，每局结束后按 Elo（K = 32）更新；未完成的对局不计分。</p>
+    <div class="leaderboard-head" aria-hidden="true">
+      <span>名次</span><span>玩家</span><span>分数</span><span>战绩</span>
+    </div>
+    <ol class="leaderboard-list" id="leaderboardList"></ol>
+    <p class="leaderboard-empty" id="leaderboardEmpty" hidden>还没有完成的对局，完成第一局后就会上榜。</p>
+    <p class="online-error" id="leaderboardError" role="alert" hidden></p>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-ghost" id="leaderboardRefresh" type="button">刷新</button>
+    <button class="btn btn-primary" type="button" data-close="leaderboardDialog">关闭</button>
+  </div>
+</dialog>
+
 <script>
 (() => {
   'use strict';
@@ -1790,6 +2078,7 @@
      规则常量与工具
      ──────────────────────────────────────────────────────── */
   const SIZE = 5;
+  const ACCOUNT_STORAGE_KEY = 'santorini-account-v1';
   const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ'];
   const CIRCLED = ['①', '②'];
   const PLAYERS = [
@@ -1827,18 +2116,24 @@
   const moveCountEl = $('#moveCount');
   const turnGuideEl = $('#turnGuide');
   const stepsEl = $('#steps');
+  const playersEl = $('#players');
   const playerCardRed = $('#playerCardRed');
   const playerCardBlue = $('#playerCardBlue');
+  const playerNameRed = $('#playerNameRed');
+  const playerNameBlue = $('#playerNameBlue');
   const playerStateRed = $('#playerStateRed');
   const playerStateBlue = $('#playerStateBlue');
-  const playerMetaRed = $('#playerCardRed .player-meta');
-  const playerMetaBlue = $('#playerCardBlue .player-meta');
+  const playerMetaRed = $('#playerMetaRed');
+  const playerMetaBlue = $('#playerMetaBlue');
+  const playerRatingRed = $('#playerRatingRed');
+  const playerRatingBlue = $('#playerRatingBlue');
   const logListEl = $('#logList');
   const logCountEl = $('#logCount');
   const resultEl = $('#result');
   const resultCardEl = $('#resultCard');
   const resultTitleEl = $('#resultTitle');
   const resultTextEl = $('#resultText');
+  const resultEloEl = $('#resultElo');
   const undoBtn = $('#undoBtn');
   const soundBtn = $('#soundBtn');
   const rulesBtn = $('#rulesBtn');
@@ -1862,6 +2157,8 @@
   const onlineTitleEl = $('#onlineTitle');
   const onlineEntryPanel = $('#onlineEntryPanel');
   const onlineRoomPanel = $('#onlineRoomPanel');
+  const quickMatchBtn = $('#quickMatchBtn');
+  const quickMatchLabel = $('#quickMatchLabel');
   const createRoomBtn = $('#createRoomBtn');
   const createRoomLabel = $('#createRoomLabel');
   const joinRoomForm = $('#joinRoomForm');
@@ -1874,6 +2171,28 @@
   const copyRoomLinkBtn = $('#copyRoomLinkBtn');
   const roomPanelStatus = $('#roomPanelStatus');
   const roomLeaveBtn = $('#roomLeaveBtn');
+
+  const accountBarEl = $('#accountBar');
+  const accountInitialEl = $('#accountInitial');
+  const accountNameEl = $('#accountName');
+  const accountStatsEl = $('#accountStats');
+  const logoutBtn = $('#logoutBtn');
+  const leaderboardBtn = $('#leaderboardBtn');
+  const leaderboardDialog = $('#leaderboardDialog');
+  const leaderboardListEl = $('#leaderboardList');
+  const leaderboardEmptyEl = $('#leaderboardEmpty');
+  const leaderboardErrorEl = $('#leaderboardError');
+  const leaderboardRefreshBtn = $('#leaderboardRefresh');
+  const authDialog = $('#authDialog');
+  const authLoginTab = $('#authLoginTab');
+  const authRegisterTab = $('#authRegisterTab');
+  const authForm = $('#authForm');
+  const authUsernameInput = $('#authUsername');
+  const authPasswordInput = $('#authPassword');
+  const authConfirmWrap = $('#authConfirmWrap');
+  const authConfirmInput = $('#authConfirm');
+  const authErrorEl = $('#authError');
+  const authSubmitBtn = $('#authSubmit');
 
   const keyOf = (r, c) => `${r},${c}`;
   const inBounds = (r, c) => r >= 0 && r < SIZE && c >= 0 && c < SIZE;
@@ -1901,6 +2220,9 @@
   let toastTimer = null;
   let audioCtx = null;
   let soundOn = true;
+  let account = null;
+  let authMode = 'login';
+  let authBusy = false;
 
   try {
     const stored = window.localStorage.getItem('santorini-sound');
@@ -1916,12 +2238,19 @@
     seat: 0,
     token: '',
     seats: [false, false],
+    players: [null, null],
     rematch: [false, false],
+    lastResult: null,
     pending: false,
     connected: false,
     resuming: false,
     connecting: false,
     leaving: false,
+    queuing: false,
+    queueWaiting: 0,
+    queuedAt: 0,
+    queueTimer: null,
+    matchIntent: false,
     reconnectAttempt: 0,
     reconnectTimer: null,
     resumeTimer: null
@@ -2048,6 +2377,311 @@
   }
 
   /* ────────────────────────────────────────────────────────
+     账号、登录注册与天梯
+     ──────────────────────────────────────────────────────── */
+  function normalizeUser(user) {
+    if (!user || typeof user !== 'object' || typeof user.username !== 'string') return null;
+    const id = Number(user.id);
+    const rating = Number(user.rating);
+    const games = Number(user.games);
+    const wins = Number(user.wins);
+    const losses = Number(user.losses);
+    return {
+      id: Number.isFinite(id) ? id : 0,
+      username: user.username.slice(0, 16),
+      rating: Number.isFinite(rating) ? Math.round(rating) : 1200,
+      games: Number.isFinite(games) ? Math.max(0, Math.round(games)) : 0,
+      wins: Number.isFinite(wins) ? Math.max(0, Math.round(wins)) : 0,
+      losses: Number.isFinite(losses) ? Math.max(0, Math.round(losses)) : 0
+    };
+  }
+
+  function readStoredAccount() {
+    try {
+      const raw = window.localStorage.getItem(ACCOUNT_STORAGE_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      if (data && typeof data.token === 'string' && data.token.length >= 16) {
+        const user = normalizeUser(data.user);
+        if (user) return { token: data.token, user };
+      }
+    } catch (_) { /* 隐私模式或数据损坏时忽略 */ }
+    return null;
+  }
+
+  function saveStoredAccount() {
+    if (!account) return;
+    try {
+      window.localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(account));
+    } catch (_) { /* 存储不可用时忽略 */ }
+  }
+
+  function clearStoredAccount() {
+    try { window.localStorage.removeItem(ACCOUNT_STORAGE_KEY); } catch (_) { /* ignore */ }
+  }
+
+  function setAccount(session) {
+    if (!session || typeof session.token !== 'string' || session.token.length < 16) return false;
+    const user = normalizeUser(session.user);
+    if (!user) return false;
+    account = { token: session.token, user };
+    saveStoredAccount();
+    renderAccountBar();
+    renderOnlineUI();
+    return true;
+  }
+
+  function clearAccount() {
+    account = null;
+    clearStoredAccount();
+    renderAccountBar();
+  }
+
+  function renderAccountBar() {
+    const loggedIn = Boolean(account && account.user);
+    accountBarEl.hidden = !loggedIn;
+    if (!loggedIn) return;
+    const user = account.user;
+    const initial = Array.from(user.username.trim())[0];
+    accountInitialEl.textContent = initial ? initial.toUpperCase() : '玩';
+    accountNameEl.textContent = user.username;
+    accountNameEl.title = user.username;
+    accountStatsEl.textContent = `${user.rating} 分 · ${user.games} 局 · ${user.wins} 胜 ${user.losses} 负`;
+    const locked = online.active || online.queuing;
+    logoutBtn.disabled = locked;
+    logoutBtn.title = locked ? '请先退出房间或取消匹配，再退出登录' : '退出当前账号';
+  }
+
+  async function apiRequest(path, options = {}) {
+    const method = options.method || 'GET';
+    const headers = {};
+    if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (options.auth !== false && account && account.token) headers.Authorization = `Bearer ${account.token}`;
+    let response;
+    try {
+      response = await fetch(path, {
+        method,
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        cache: 'no-store'
+      });
+    } catch (_) {
+      const error = new Error('网络连接失败，请检查网络后重试。');
+      error.status = 0;
+      throw error;
+    }
+    let data = null;
+    try { data = await response.json(); } catch (_) { data = null; }
+    if (!response.ok) {
+      const error = new Error((data && data.error) || `请求失败（${response.status}）`);
+      error.status = response.status;
+      throw error;
+    }
+    return data || {};
+  }
+
+  async function refreshAccountProfile() {
+    if (!account) return;
+    const tokenAtStart = account.token;
+    try {
+      const data = await apiRequest('/api/me');
+      if (account && account.token === tokenAtStart && data.user) {
+        const user = normalizeUser(data.user);
+        if (user) {
+          account.user = user;
+          saveStoredAccount();
+          renderAccountBar();
+        }
+      }
+    } catch (error) {
+      if (error.status === 401 && account && account.token === tokenAtStart) {
+        handleAuthFailure('登录状态已失效，请重新登录。');
+      }
+    }
+  }
+
+  function showAuthError(message) {
+    authErrorEl.textContent = message || '';
+    authErrorEl.hidden = !message;
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode === 'register' ? 'register' : 'login';
+    const registering = authMode === 'register';
+    authLoginTab.classList.toggle('is-active', !registering);
+    authRegisterTab.classList.toggle('is-active', registering);
+    authLoginTab.setAttribute('aria-selected', String(!registering));
+    authRegisterTab.setAttribute('aria-selected', String(registering));
+    authConfirmWrap.hidden = !registering;
+    authConfirmInput.value = '';
+    authPasswordInput.value = '';
+    authPasswordInput.setAttribute('autocomplete', registering ? 'new-password' : 'current-password');
+    authPasswordInput.placeholder = registering ? '至少 6 位' : '输入密码';
+    authSubmitBtn.textContent = registering ? '注册并登录' : '登录';
+    showAuthError('');
+  }
+
+  function setAuthBusy(busy) {
+    authBusy = busy;
+    authLoginTab.disabled = busy;
+    authRegisterTab.disabled = busy;
+    authUsernameInput.disabled = busy;
+    authPasswordInput.disabled = busy;
+    authConfirmInput.disabled = busy;
+    authSubmitBtn.disabled = busy;
+    authSubmitBtn.textContent = busy ? '请稍候…' : (authMode === 'register' ? '注册并登录' : '登录');
+  }
+
+  function openAuthDialog(mode = 'login', message = '') {
+    if (online.active || online.queuing) return;
+    if (onlineDialog.open) onlineDialog.close();
+    if (leaderboardDialog.open) leaderboardDialog.close();
+    authUsernameInput.value = '';
+    authConfirmInput.value = '';
+    setAuthMode(mode);
+    setAuthBusy(false);
+    if (message) showAuthError(message);
+    if (!authDialog.open) {
+      if (typeof authDialog.showModal === 'function') authDialog.showModal();
+      else authDialog.setAttribute('open', '');
+    }
+    window.requestAnimationFrame(() => {
+      try { authUsernameInput.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+    });
+  }
+
+  async function handleAuthSubmit(event) {
+    event.preventDefault();
+    if (authBusy) return;
+    showAuthError('');
+    const username = authUsernameInput.value.trim();
+    const password = authPasswordInput.value;
+    const registering = authMode === 'register';
+
+    if (!/^[A-Za-z0-9_\u4e00-\u9fff]{3,16}$/.test(username)) {
+      showAuthError('用户名需为 3–16 位中文、字母、数字或下划线。');
+      authUsernameInput.focus();
+      return;
+    }
+    if (password.length < 6 || password.length > 72) {
+      showAuthError('密码长度需为 6–72 位。');
+      authPasswordInput.focus();
+      return;
+    }
+    if (registering && authConfirmInput.value !== password) {
+      showAuthError('两次输入的密码不一致。');
+      authConfirmInput.focus();
+      return;
+    }
+
+    setAuthBusy(true);
+    try {
+      const data = await apiRequest(registering ? '/api/register' : '/api/login', {
+        method: 'POST',
+        body: { username, password },
+        auth: false
+      });
+      if (!setAccount({ token: data.token, user: data.user })) {
+        throw new Error('服务器返回的账号信息不正确。');
+      }
+      authDialog.close();
+      setAuthBusy(false);
+      showToast(registering ? '注册成功，已自动登录。' : '登录成功。');
+      if (roomCodeFromUrl()) initOnlineFromLocation();
+      else openOnlineDialog();
+    } catch (error) {
+      setAuthBusy(false);
+      showAuthError(error.message || '操作失败，请重试。');
+    }
+  }
+
+  async function logoutAccount() {
+    if (!account || online.active || online.queuing) return;
+    const token = account.token;
+    clearAccount();
+    if (onlineDialog.open) onlineDialog.close();
+    if (leaderboardDialog.open) leaderboardDialog.close();
+    showToast('已退出登录。');
+    try {
+      await fetch('/api/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store'
+      });
+    } catch (_) { /* 本地登录状态已清除 */ }
+  }
+
+  function handleAuthFailure(message) {
+    const text = message || '登录状态已失效，请重新登录。';
+    const hadRoom = online.active;
+    const wasQueued = online.queuing;
+    clearAccount();
+    if (hadRoom) {
+      finalizeOnlineExit({ keepToken: true, keepRoomState: true, message: '' });
+    } else {
+      stopQueueTicker();
+      if (online.connecting || wasQueued) {
+        online.connecting = false;
+        online.connected = false;
+        const ws = online.ws;
+        online.ws = null;
+        detachSocket(ws, 1000, 'auth failed');
+      }
+      online.queuing = false;
+      online.queueWaiting = 0;
+      online.queuedAt = 0;
+      online.matchIntent = false;
+      online.pending = false;
+      setEntryBusy(false);
+      if (onlineDialog.open) onlineDialog.close();
+      if (leaderboardDialog.open) leaderboardDialog.close();
+    }
+    openAuthDialog('login', text);
+  }
+
+  async function loadLeaderboard() {
+    leaderboardErrorEl.hidden = true;
+    leaderboardErrorEl.textContent = '';
+    leaderboardEmptyEl.hidden = true;
+    leaderboardListEl.innerHTML = '<li class="leaderboard-empty">正在加载排行榜…</li>';
+    try {
+      const data = await apiRequest('/api/leaderboard', { auth: false });
+      const players = Array.isArray(data.players) ? data.players : [];
+      if (!players.length) {
+        leaderboardListEl.innerHTML = '';
+        leaderboardEmptyEl.hidden = false;
+        return;
+      }
+      leaderboardListEl.innerHTML = players.map(player => {
+        const name = String(player.username || '');
+        const isMe = Boolean(account && account.user && name.toLowerCase() === account.user.username.toLowerCase());
+        const rank = Number(player.rank) || 0;
+        const wins = Number(player.wins) || 0;
+        const losses = Number(player.losses) || 0;
+        const rating = Number(player.rating) || 0;
+        return `<li class="leaderboard-row${isMe ? ' is-me' : ''}${rank > 0 && rank <= 3 ? ' is-podium' : ''}">` +
+          `<span class="leaderboard-rank">${rank || '—'}</span>` +
+          `<span class="leaderboard-player">${escapeHtml(name)}${isMe ? '（你）' : ''}</span>` +
+          `<span class="leaderboard-rating">${rating}</span>` +
+          `<span class="leaderboard-record">${wins}胜 ${losses}负</span>` +
+          `</li>`;
+      }).join('');
+    } catch (error) {
+      leaderboardListEl.innerHTML = '';
+      leaderboardErrorEl.textContent = error.message || '排行榜加载失败，请重试。';
+      leaderboardErrorEl.hidden = false;
+    }
+  }
+
+  function openLeaderboard() {
+    if (!leaderboardDialog.open) {
+      if (typeof leaderboardDialog.showModal === 'function') leaderboardDialog.showModal();
+      else leaderboardDialog.setAttribute('open', '');
+    }
+    loadLeaderboard();
+  }
+
+  /* ────────────────────────────────────────────────────────
      联机对战：WebSocket、房间、断线重连
      ──────────────────────────────────────────────────────── */
   function sanitizeRoomCode(value) {
@@ -2130,6 +2764,51 @@
     return [Boolean(Array.isArray(value) && value[0]), Boolean(Array.isArray(value) && value[1])];
   }
 
+  function normalizeRoomPlayer(value) {
+    if (!value || typeof value !== 'object' || typeof value.name !== 'string') return null;
+    return {
+      name: value.name.slice(0, 16),
+      rating: Number.isFinite(Number(value.rating)) ? Math.round(Number(value.rating)) : 1200,
+      games: Number.isFinite(Number(value.games)) ? Math.max(0, Math.round(Number(value.games))) : 0,
+      wins: Number.isFinite(Number(value.wins)) ? Math.max(0, Math.round(Number(value.wins))) : 0,
+      losses: Number.isFinite(Number(value.losses)) ? Math.max(0, Math.round(Number(value.losses))) : 0
+    };
+  }
+
+  function normalizeRoomPlayers(value) {
+    const list = Array.isArray(value) ? value : [];
+    return [normalizeRoomPlayer(list[0]), normalizeRoomPlayer(list[1])];
+  }
+
+  function normalizeLastResult(value) {
+    if (!value || typeof value !== 'object' || !Array.isArray(value.changes)) return null;
+    const changes = [];
+    for (const seat of [0, 1]) {
+      const item = value.changes.find(change => change && change.seat === seat);
+      if (!item || typeof item.name !== 'string') return null;
+      changes.push({
+        seat,
+        name: item.name.slice(0, 16),
+        before: Number.isFinite(Number(item.before)) ? Math.round(Number(item.before)) : 0,
+        delta: Number.isFinite(Number(item.delta)) ? Math.round(Number(item.delta)) : 0,
+        rating: Number.isFinite(Number(item.rating)) ? Math.round(Number(item.rating)) : 0
+      });
+    }
+    return { winnerSeat: value.winnerSeat === 1 ? 1 : 0, changes };
+  }
+
+  function syncAccountFromSeat() {
+    if (!account || !online.active) return;
+    const mine = online.players[online.seat];
+    if (!mine) return;
+    account.user.rating = mine.rating;
+    account.user.games = mine.games;
+    account.user.wins = mine.wins;
+    account.user.losses = mine.losses;
+    saveStoredAccount();
+    renderAccountBar();
+  }
+
   function normalizeRemoteState(remote) {
     const fallback = makeInitialState();
     if (!remote || typeof remote !== 'object') return fallback;
@@ -2182,7 +2861,8 @@
     return state.phase === 'over' ||
       (state.moveCount || 0) > 0 ||
       state.log.length > 1 ||
-      state.board.some(row => row.some(level => level > 0));
+      state.board.some(row => row.some(level => level > 0)) ||
+      Boolean(online.players[0] && online.players[1]);
   }
 
   function canActOnline() {
@@ -2200,6 +2880,12 @@
   }
 
   function onlineStatusInfo() {
+    if (online.queuing) {
+      return {
+        text: `正在寻找对手… ${queueElapsedText()} · 大厅 ${Math.max(1, online.queueWaiting)} 人`,
+        tone: 'warn'
+      };
+    }
     if (!online.active) return { text: '', tone: 'ok' };
     if (!online.connected) {
       return { text: online.reconnectAttempt > 0 ? '连接中断，正在重连…' : '正在连接房间…', tone: 'bad' };
@@ -2225,24 +2911,29 @@
   }
 
   function renderOnlineUI() {
+    renderAccountBar();
     const isOnline = online.active;
-    onlineBarEl.hidden = !isOnline;
+    const isQueuing = online.queuing;
+    onlineBarEl.hidden = !isOnline && !isQueuing;
 
     const labelEl = onlineBtn.querySelector('.btn-label');
-    if (labelEl) labelEl.textContent = isOnline ? '房间' : '联机';
-    const btnTitle = isOnline ? '查看联机房间' : '在线对战';
+    if (labelEl) labelEl.textContent = isQueuing ? '匹配中' : (isOnline ? '房间' : '联机');
+    const btnTitle = isQueuing ? '正在匹配对手' : (isOnline ? '查看联机房间' : '在线对战');
     onlineBtn.title = btnTitle;
     onlineBtn.setAttribute('aria-label', btnTitle);
-    onlineBtn.classList.toggle('is-online', isOnline);
+    onlineBtn.classList.toggle('is-online', isOnline || isQueuing);
 
-    if (isOnline) {
+    if (isOnline || isQueuing) {
       const info = onlineStatusInfo();
       onlineStatusEl.textContent = info.text;
       onlineDotEl.className = `online-dot${info.tone === 'ok' ? '' : ` ${info.tone}`}`;
-      onlineCodeEl.textContent = online.code || '------';
     }
 
     if (isOnline) {
+      onlineCodeEl.textContent = online.code || '------';
+      onlineCodeEl.hidden = false;
+      copyLinkBtn.hidden = false;
+      leaveRoomBtn.textContent = '退出房间';
       onlineEntryPanel.hidden = true;
       onlineRoomPanel.hidden = false;
       onlineTitleEl.textContent = '联机房间';
@@ -2253,7 +2944,17 @@
       roomPanelStatus.textContent = onlineStatusInfo().text;
       copyRoomLinkBtn.disabled = !online.code;
       roomLeaveBtn.disabled = false;
+    } else if (isQueuing) {
+      onlineCodeEl.hidden = true;
+      copyLinkBtn.hidden = true;
+      leaveRoomBtn.textContent = '取消匹配';
+      onlineEntryPanel.hidden = false;
+      onlineRoomPanel.hidden = true;
+      onlineTitleEl.textContent = '匹配大厅';
     } else {
+      onlineCodeEl.hidden = false;
+      copyLinkBtn.hidden = false;
+      leaveRoomBtn.textContent = '退出房间';
       onlineEntryPanel.hidden = false;
       onlineRoomPanel.hidden = true;
       onlineTitleEl.textContent = '在线对战';
@@ -2271,14 +2972,143 @@
   }
 
   function setEntryBusy(busy, label = '') {
+    quickMatchBtn.disabled = busy;
     createRoomBtn.disabled = busy;
     joinRoomBtn.disabled = busy;
     joinCodeInput.disabled = busy;
+    quickMatchLabel.textContent = busy && label === '匹配中…' ? '正在进入匹配…' : '快速匹配';
     createRoomLabel.textContent = busy && label === '创建中…' ? '正在创建房间…' : '创建房间';
     joinRoomBtn.textContent = busy && label === '加入中…' ? '加入中…' : '加入';
   }
 
+  function queueElapsedText() {
+    const seconds = online.queuedAt ? Math.max(0, Math.floor((Date.now() - online.queuedAt) / 1000)) : 0;
+    const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const rest = String(seconds % 60).padStart(2, '0');
+    return `${minutes}:${rest}`;
+  }
+
+  function stopQueueTicker() {
+    if (online.queueTimer !== null) {
+      window.clearInterval(online.queueTimer);
+      online.queueTimer = null;
+    }
+  }
+
+  function startQueueTicker() {
+    stopQueueTicker();
+    online.queueTimer = window.setInterval(() => {
+      if (!online.queuing) {
+        stopQueueTicker();
+        return;
+      }
+      renderOnlineUI();
+    }, 500);
+  }
+
+  function finishQueueExit(options = {}) {
+    stopQueueTicker();
+    const oldWs = online.ws;
+    online.ws = null;
+    online.queuing = false;
+    online.connected = false;
+    online.resuming = false;
+    online.connecting = false;
+    online.leaving = false;
+    online.pending = false;
+    online.queueWaiting = 0;
+    online.queuedAt = 0;
+    online.matchIntent = false;
+    detachSocket(oldWs, 1000, 'queue exit');
+    setEntryBusy(false);
+    clearOnlineEntryError();
+    render();
+    if (options.message) showToast(options.message);
+    if (options.reopen && account) openOnlineDialog();
+  }
+
+  function startMatchmaking() {
+    if (online.connecting || online.active || online.queuing) return;
+    if (!account || !account.token) {
+      openAuthDialog('login');
+      return;
+    }
+    if (!onlineAvailable()) {
+      showOnlineEntryError('联机对战需要通过部署后的网址访问；直接打开本地文件时只能本地双人对战。');
+      return;
+    }
+    clearOnlineEntryError();
+    online.connecting = true;
+    online.leaving = false;
+    online.connected = false;
+    online.resuming = false;
+    online.matchIntent = true;
+    setEntryBusy(true, '匹配中…');
+    try {
+      openOnlineSocket(ws => ws.send(JSON.stringify({ type: 'queue_join', token: account.token })));
+    } catch (error) {
+      online.connecting = false;
+      online.connected = false;
+      online.ws = null;
+      online.matchIntent = false;
+      setEntryBusy(false);
+      showOnlineEntryError(error && error.message ? error.message : '连接服务器失败。');
+    }
+  }
+
+  function cancelMatchmaking() {
+    if (!online.queuing) return;
+    const ws = online.ws;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify({ type: 'queue_cancel' })); } catch (_) { /* ignore */ }
+    }
+    finishQueueExit({ message: '已取消匹配。', reopen: true });
+  }
+
+  function handleQueueJoined(data) {
+    online.connecting = false;
+    online.queuing = true;
+    online.connected = true;
+    online.leaving = false;
+    online.queueWaiting = Math.max(1, Number(data && data.waiting) || 1);
+    online.queuedAt = Date.now();
+    setEntryBusy(false);
+    clearOnlineEntryError();
+    if (onlineDialog.open) onlineDialog.close();
+    startQueueTicker();
+    render();
+    showToast('已进入匹配大厅，正在寻找对手…');
+  }
+
+  function handleQueueStatus(data) {
+    if (!online.queuing) return;
+    online.queueWaiting = Math.max(1, Number(data && data.waiting) || 1);
+    renderOnlineUI();
+  }
+
+  function handleQueueLeft() {
+    if (!online.queuing) return;
+    finishQueueExit({ message: '已取消匹配。', reopen: true });
+  }
+
+  function handleQueueReplaced(message) {
+    if (!online.queuing) return;
+    finishQueueExit({ message: message || '该账号已在另一个窗口进入匹配。', reopen: false });
+  }
+
   function openOnlineDialog() {
+    if (!onlineAvailable()) {
+      showToast('联机对战需要通过部署后的网址访问；直接打开本地文件时只能本地双人对战。');
+      return;
+    }
+    if (online.queuing) {
+      showToast('正在匹配对手，可点击棋盘上方的「取消匹配」退出排队。');
+      return;
+    }
+    if (!account) {
+      openAuthDialog('login');
+      return;
+    }
     clearOnlineEntryError();
     if (!online.active && !online.connecting) {
       const code = roomCodeFromUrl();
@@ -2294,6 +3124,7 @@
         try { joinCodeInput.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
       });
     }
+    refreshAccountProfile();
   }
 
   function detachSocket(ws, code = 1000, reason = '') {
@@ -2362,9 +3193,25 @@
     online.resuming = false;
     clearResumeTimer();
 
+    if (online.queuing) {
+      stopQueueTicker();
+      online.queuing = false;
+      online.connecting = false;
+      online.queueWaiting = 0;
+      online.queuedAt = 0;
+      online.matchIntent = false;
+      online.pending = false;
+      setEntryBusy(false);
+      renderOnlineUI();
+      render();
+      showToast('匹配连接已断开，请重新进入匹配。');
+      return;
+    }
+
     if (!online.active) {
       if (online.connecting) {
         online.connecting = false;
+        online.matchIntent = false;
         setEntryBusy(false);
         showOnlineEntryError('连接服务器失败，请确认在线服务已启动后重试。');
       }
@@ -2392,13 +3239,22 @@
 
   function connectOnlineResume() {
     if (!online.active || !online.code || !online.token) return;
+    if (!account || !account.token) {
+      handleAuthFailure('登录状态已失效，请重新登录。');
+      return;
+    }
     if (online.ws && (online.ws.readyState === WebSocket.OPEN || online.ws.readyState === WebSocket.CONNECTING)) return;
     clearReconnectTimer();
     clearResumeTimer();
     online.resuming = true;
     try {
       const ws = openOnlineSocket(socket => {
-        socket.send(JSON.stringify({ type: 'resume', room: online.code, token: online.token }));
+        socket.send(JSON.stringify({
+          type: 'resume',
+          room: online.code,
+          token: account.token,
+          roomToken: online.token
+        }));
       });
       online.resumeTimer = window.setTimeout(() => {
         online.resumeTimer = null;
@@ -2420,7 +3276,12 @@
 
     if (data.type === 'room_joined') handleRoomJoined(data);
     else if (data.type === 'sync') handleOnlineSync(data);
+    else if (data.type === 'queue_joined') handleQueueJoined(data);
+    else if (data.type === 'queue_status') handleQueueStatus(data);
+    else if (data.type === 'queue_left') handleQueueLeft(data);
+    else if (data.type === 'queue_replaced') handleQueueReplaced(data.message);
     else if (data.type === 'error') handleOnlineServerError(data.message);
+    else if (data.type === 'auth_failed') handleAuthFailure(data.message);
     else if (data.type === 'resume_failed') handleResumeFailed(data.message);
     else if (data.type === 'room_closed') handleRoomClosed(data.message);
     else if (data.type === 'replaced') handleReplaced(data.message);
@@ -2430,24 +3291,33 @@
   function handleRoomJoined(data) {
     const code = sanitizeRoomCode(data && data.room);
     const seat = data && (data.seat === 0 || data.seat === 1) ? data.seat : null;
-    const token = data && typeof data.token === 'string' ? data.token : '';
+    const token = data && typeof data.roomToken === 'string' ? data.roomToken : '';
     if (code.length !== 6 || seat === null || !token) return;
 
     const wasActive = online.active;
+    const viaMatch = online.matchIntent || online.queuing;
     clearReconnectTimer();
     clearResumeTimer();
+    stopQueueTicker();
     online.active = true;
     online.connected = true;
     online.resuming = false;
     online.connecting = false;
     online.leaving = false;
     online.pending = false;
+    online.queuing = false;
+    online.queueWaiting = 0;
+    online.queuedAt = 0;
+    online.matchIntent = false;
     online.code = code;
     online.seat = seat;
     online.token = token;
     online.reconnectAttempt = 0;
     online.seats = normalizePresence(data.seats);
+    online.players = normalizeRoomPlayers(data.players);
     online.rematch = normalizeVotes(data.rematch);
+    online.lastResult = normalizeLastResult(data.lastResult);
+    syncAccountFromSeat();
 
     saveRoomCredential(code, token, seat);
     setRoomUrl(code);
@@ -2458,7 +3328,9 @@
     applyRemoteState(data.state, { animate: false, silent: true });
     sfx('select');
     showToast(wasActive ? '已重新连接房间。' : (
-      seat === 0 ? `房间 ${code} 已创建，等待好友加入。` : `已加入房间 ${code}。`
+      viaMatch
+        ? `匹配成功！你是${seat === 0 ? '红方' : '蓝方'}，对局开始。`
+        : (seat === 0 ? `房间 ${code} 已创建，等待好友加入。` : `已加入房间 ${code}。`)
     ));
   }
 
@@ -2476,10 +3348,13 @@
     clearReconnectTimer();
 
     online.seats = normalizePresence(data.seats);
+    online.players = normalizeRoomPlayers(data.players);
     online.rematch = normalizeVotes(data.rematch);
+    online.lastResult = normalizeLastResult(data.lastResult);
     online.connected = true;
     online.pending = false;
     online.resuming = false;
+    syncAccountFromSeat();
     const nowBoth = bothOnline();
 
     let notice = '';
@@ -2501,6 +3376,7 @@
     if (!online.active) {
       online.connecting = false;
       online.connected = false;
+      online.matchIntent = false;
       const ws = online.ws;
       online.ws = null;
       detachSocket(ws, 1000, 'entry error');
@@ -2533,7 +3409,8 @@
     const oldWs = online.ws;
     clearReconnectTimer();
     clearResumeTimer();
-    if (oldCode && !options.keepToken) clearRoomCredential(oldCode);
+    stopQueueTicker();
+    if (oldCode && !options.keepToken && !options.keepRoomState) clearRoomCredential(oldCode);
 
     online.active = false;
     online.connected = false;
@@ -2541,16 +3418,22 @@
     online.connecting = false;
     online.leaving = false;
     online.pending = false;
+    online.queuing = false;
+    online.queueWaiting = 0;
+    online.queuedAt = 0;
+    online.matchIntent = false;
     online.code = '';
     online.token = '';
     online.seat = 0;
     online.seats = [false, false];
+    online.players = [null, null];
     online.rematch = [false, false];
+    online.lastResult = null;
     online.reconnectAttempt = 0;
     online.ws = null;
 
     detachSocket(oldWs, 1000, 'exit');
-    clearRoomUrl();
+    if (!options.keepRoomState) clearRoomUrl();
     history = [];
     preMove = null;
     state = makeInitialState();
@@ -2667,6 +3550,10 @@
 
   function beginOnlineEntry(payload, busyLabel) {
     if (online.connecting || online.active) return;
+    if (!account || !account.token) {
+      openAuthDialog('login');
+      return;
+    }
     if (!onlineAvailable()) {
       showOnlineEntryError('联机对战需要通过部署后的网址访问；直接打开本地文件时只能本地双人对战。');
       return;
@@ -2678,7 +3565,7 @@
     online.resuming = false;
     setEntryBusy(true, busyLabel);
     try {
-      openOnlineSocket(ws => ws.send(JSON.stringify(payload)));
+      openOnlineSocket(ws => ws.send(JSON.stringify({ ...payload, token: account.token })));
     } catch (error) {
       online.connecting = false;
       online.connected = false;
@@ -2705,6 +3592,10 @@
   }
 
   function leaveOnlineRoom() {
+    if (online.queuing) {
+      cancelMatchmaking();
+      return;
+    }
     if (!online.active) return;
     if (!window.confirm('退出房间？当前对局会立刻结束。')) return;
     const ws = online.ws;
@@ -2759,12 +3650,18 @@
     if (code.length !== 6 || !onlineAvailable()) return;
     const credential = readRoomCredential(code);
     if (credential) {
+      if (!account) {
+        openAuthDialog('login', '登录后会自动恢复刚才的房间。');
+        return;
+      }
       online.active = true;
       online.code = code;
       online.token = credential.token;
       online.seat = credential.seat;
       online.seats = [false, false];
+      online.players = [null, null];
       online.rematch = [false, false];
+      online.lastResult = null;
       online.connected = false;
       online.resuming = false;
       connectOnlineResume();
@@ -2850,7 +3747,7 @@
     let selected = null;
     const moveMap = new Map();
     const buildMap = new Map();
-    const interactive = !online.active || canActOnline();
+    const interactive = (!online.active && !online.queuing) || canActOnline();
 
     if (interactive && state.phase === 'select' && state.selectedId) {
       const piece = pieceById(state.selectedId);
@@ -3025,7 +3922,12 @@
         : `${PLAYERS[1 - state.winner].name}两枚棋子都无路可走。`;
     }
 
-    if (online.active) {
+    if (online.queuing) {
+      eyebrow = '匹配大厅';
+      title = '正在匹配对手';
+      guide = '正在按 Elo 记录寻找对手，匹配成功后自动开局。点击上方「取消匹配」可退出排队。';
+      step = 0;
+    } else if (online.active) {
       const linked = online.connected && !online.resuming;
       const both = bothOnline();
 
@@ -3067,7 +3969,7 @@
     turnGuideEl.textContent = guide;
 
     const completedMoves = online.active ? (state.moveCount || 0) : history.length;
-    moveCountEl.textContent = isOver ? `共 ${completedMoves} 手` : `第 ${completedMoves + 1} 手`;
+    moveCountEl.textContent = online.queuing ? '匹配中' : (isOver ? `共 ${completedMoves} 手` : `第 ${completedMoves + 1} 手`);
 
     stepsEl.querySelectorAll('li').forEach(item => {
       const number = Number(item.dataset.step);
@@ -3086,13 +3988,28 @@
     const linked = online.active && online.connected && !online.resuming;
     const both = bothOnline();
     const started = onlineStarted();
+    const profiles = online.active ? online.players : [null, null];
+
+    playersEl.classList.toggle('is-online', online.active);
+
+    playerNameRed.textContent = profiles[0] ? profiles[0].name : '红方';
+    playerNameBlue.textContent = profiles[1] ? profiles[1].name : '蓝方';
+    playerNameRed.title = profiles[0] ? profiles[0].name : '';
+    playerNameBlue.title = profiles[1] ? profiles[1].name : '';
 
     playerMetaRed.textContent = online.active
-      ? (online.seat === 0 ? '你' : '对手')
+      ? `红方 · ${online.seat === 0 ? '你' : '对手'}`
       : '先手';
     playerMetaBlue.textContent = online.active
-      ? (online.seat === 1 ? '你' : '对手')
+      ? `蓝方 · ${online.seat === 1 ? '你' : '对手'}`
       : '后手';
+
+    playerRatingRed.hidden = !online.active;
+    playerRatingBlue.hidden = !online.active;
+    playerRatingRed.textContent = profiles[0] ? `${profiles[0].rating} 分` : '—';
+    playerRatingBlue.textContent = profiles[1] ? `${profiles[1].rating} 分` : '—';
+    playerRatingRed.title = 'Elo 评分';
+    playerRatingBlue.title = 'Elo 评分';
 
     const cards = [
       { el: playerCardRed, stateEl: playerStateRed, player: 0 },
@@ -3113,7 +4030,7 @@
       } else if (!online.seats[player]) {
         statusText = started ? '离线' : '未加入';
       } else if (!both) {
-        statusText = started ? (player === state.turn ? '行动中' : '等待') : '已就绪';
+        statusText = started ? '等待' : '已就绪';
       } else {
         statusText = player === state.turn ? '行动中' : '等待';
       }
@@ -3133,12 +4050,15 @@
   }
 
   function renderControls() {
-    const inBuild = state.phase === 'build' && !online.active;
-    const canUndo = !online.active && (state.phase === 'build' || history.length > 0);
+    const locked = online.active || online.queuing;
+    const inBuild = state.phase === 'build' && !locked;
+    const canUndo = !locked && (state.phase === 'build' || history.length > 0);
     undoBtn.disabled = !canUndo;
     let label = '悔棋';
     let titleText = '悔棋：返回上一回合';
-    if (online.active) {
+    if (online.queuing) {
+      titleText = '匹配中，取消匹配后可继续操作';
+    } else if (online.active) {
       titleText = '联机模式未开放悔棋';
     } else if (inBuild) {
       label = '撤回';
@@ -3149,8 +4069,10 @@
     undoBtn.title = titleText;
     undoBtn.setAttribute('aria-label', titleText);
 
-    resetBtn.disabled = online.active;
-    const resetTitle = online.active ? '联机对局中请使用结算界面的再来一局' : '重新开局';
+    resetBtn.disabled = locked;
+    const resetTitle = online.queuing
+      ? '匹配中，取消匹配后可继续操作'
+      : (online.active ? '联机对局中请使用结算界面的再来一局' : '重新开局');
     resetBtn.title = resetTitle;
     resetBtn.setAttribute('aria-label', resetTitle);
 
@@ -3165,12 +4087,29 @@
     resultEl.hidden = !isOver;
     if (!isOver) return;
     const winner = PLAYERS[state.winner];
-    const loser = PLAYERS[1 - state.winner];
     resultCardEl.dataset.player = winner.cls;
     resultTitleEl.textContent = `${winner.name}获胜`;
+
+    const seatDisplay = seat => {
+      const profile = online.active ? online.players[seat] : null;
+      return profile ? `${profile.name}（${PLAYERS[seat].name}）` : PLAYERS[seat].name;
+    };
     resultTextEl.textContent = state.winReason === 'summit'
-      ? `${winner.name}的棋子率先登上第三层，赢得对局。`
-      : `${loser.name}两枚棋子都无路可走，${winner.name}赢得对局。`;
+      ? `${seatDisplay(state.winner)}的棋子率先登上第三层，赢得对局。`
+      : `${seatDisplay(1 - state.winner)}两枚棋子都无路可走，${seatDisplay(state.winner)}赢得对局。`;
+
+    if (online.active && online.lastResult) {
+      resultEloEl.hidden = false;
+      resultEloEl.innerHTML = 'Elo 评分：' + online.lastResult.changes.map(change => {
+        const delta = change.delta;
+        const cls = delta > 0 ? 'elo-up' : 'elo-down';
+        const deltaText = delta > 0 ? `+${delta}` : String(delta).replace('-', '−');
+        return `<span class="${cls}">${escapeHtml(change.name)} ${deltaText} → ${change.rating}</span>`;
+      }).join(' · ');
+    } else {
+      resultEloEl.hidden = true;
+      resultEloEl.textContent = '';
+    }
 
     if (online.active) {
       resultUndoBtn.hidden = true;
@@ -3262,6 +4201,11 @@
   function handleCellClick(r, c) {
     if (state.phase === 'over') return;
     if (!inBounds(r, c)) return;
+
+    if (online.queuing) {
+      showToast('正在匹配对手，可先取消匹配。');
+      return;
+    }
 
     if (online.active) {
       if (!online.connected) {
@@ -3427,7 +4371,7 @@
   }
 
   function undo() {
-    if (online.active) return;
+    if (online.active || online.queuing) return;
     if (state.phase === 'build' && preMove) {
       const snap = preMove;
       applySnapshot(snap);
@@ -3476,6 +4420,10 @@
   }
 
   function requestReset() {
+    if (online.queuing) {
+      showToast('正在匹配对手，可先取消匹配。');
+      return;
+    }
     if (online.active) {
       openOnlineDialog();
       return;
@@ -3511,6 +4459,16 @@
   });
 
   onlineBtn.addEventListener('click', openOnlineDialog);
+  authLoginTab.addEventListener('click', () => { if (!authBusy) setAuthMode('login'); });
+  authRegisterTab.addEventListener('click', () => { if (!authBusy) setAuthMode('register'); });
+  authForm.addEventListener('submit', handleAuthSubmit);
+  [authUsernameInput, authPasswordInput, authConfirmInput].forEach(input => {
+    input.addEventListener('input', () => { if (!authErrorEl.hidden) showAuthError(''); });
+  });
+  logoutBtn.addEventListener('click', logoutAccount);
+  leaderboardBtn.addEventListener('click', openLeaderboard);
+  leaderboardRefreshBtn.addEventListener('click', loadLeaderboard);
+  quickMatchBtn.addEventListener('click', startMatchmaking);
   createRoomBtn.addEventListener('click', createOnlineRoom);
   joinRoomForm.addEventListener('submit', event => {
     event.preventDefault();
@@ -3527,9 +4485,10 @@
   roomLinkInput.addEventListener('click', () => roomLinkInput.select());
 
   onlineDialog.addEventListener('close', () => {
-    if (!online.active && online.connecting) {
+    if (!online.active && !online.queuing && online.connecting) {
       online.connecting = false;
       online.connected = false;
+      online.matchIntent = false;
       const ws = online.ws;
       online.ws = null;
       detachSocket(ws, 1000, 'dialog closed');
@@ -3570,7 +4529,7 @@
     });
   });
 
-  [rulesDialog, resetDialog, onlineDialog].forEach(dialog => {
+  [rulesDialog, resetDialog, onlineDialog, authDialog, leaderboardDialog].forEach(dialog => {
     dialog.addEventListener('click', event => {
       if (event.target === dialog) dialog.close();
     });
@@ -3595,6 +4554,7 @@
   /* ────────────────────────────────────────────────────────
      启动
      ──────────────────────────────────────────────────────── */
+  account = readStoredAccount();
   state = makeInitialState();
   render();
   initOnlineFromLocation();

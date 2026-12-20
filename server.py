@@ -2,23 +2,30 @@
 # -*- coding: utf-8 -*-
 """圣托里尼 · 在线双人房间服务。
 
-一个进程内的权威房间服务器：负责静态页面、WebSocket 房间、合法走法校验、
-断线重连（令牌）与双方确认的再战。只依赖 Tornado 与 Python 标准库。
+一个进程内的权威房间服务器：负责静态页面、账号注册登录、Elo 天梯、
+WebSocket 房间、合法走法校验、断线重连与双方确认的再战。
 
 启动：
     python server.py
 环境变量：
-    PORT  监听端口，默认 8765
-    HOST  监听地址，默认 0.0.0.0
+    PORT          监听端口，默认 8765
+    HOST          监听地址，默认 0.0.0.0
+    SANTORINI_DB  本机 SQLite 文件路径，默认 ./santorini.db
+    DATABASE_URL  PostgreSQL 连接串；配置后账号与积分存到 Postgres
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import os
+import re
 import secrets
+import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -27,8 +34,18 @@ import tornado.ioloop
 import tornado.web
 import tornado.websocket
 
+try:  # 本机使用 SQLite 时不依赖 psycopg；线上配置 DATABASE_URL 时才需要。
+    import psycopg
+    from psycopg.rows import dict_row
+except ImportError:  # pragma: no cover - 取决于部署环境
+    psycopg = None
+    dict_row = None
+
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_FILE = BASE_DIR / "index.html"
+DB_FILE = Path(os.environ.get("SANTORINI_DB", str(BASE_DIR / "santorini.db"))).expanduser()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+IS_POSTGRES = bool(DATABASE_URL)
 
 SIZE = 5
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -36,6 +53,17 @@ ROOM_LENGTH = 6
 ROOM_IDLE_SECONDS = 30 * 60
 MAX_MESSAGE_BYTES = 8192
 MAX_ROOMS = 5000
+MAX_API_BODY = 4096
+
+START_RATING = 1200
+ELO_K = 32
+MIN_RATING = 100
+SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
+PASSWORD_ITERATIONS = 200_000
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_\u4e00-\u9fff]{3,16}$")
+AUTH_RATE_WINDOW = 60
+AUTH_RATE_LIMIT = 30
+AUTH_RATE: dict[str, list[float]] = {}
 
 CIRCLED = ["①", "②"]
 PLAYERS = ["红方", "蓝方"]
@@ -51,6 +79,262 @@ logger = logging.getLogger("santorini")
 
 class ActionError(Exception):
     """可以直接展示给玩家的操作错误。"""
+
+
+class AuthRequiredError(Exception):
+    """WebSocket 请求缺少有效登录状态。"""
+
+
+class ApiError(Exception):
+    """HTTP API 错误，携带状态码与可直接展示的说明。"""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+# ────────────────────────────────────────────────────────────
+# 账号、会话与数据库（SQLite 本机 / PostgreSQL 线上）
+# ────────────────────────────────────────────────────────────
+def sql_query(statement: str) -> str:
+    """把统一的问号占位符转换为当前数据库驱动的写法。"""
+    return statement.replace("?", "%s") if IS_POSTGRES else statement
+
+
+def connect_db():
+    if IS_POSTGRES:
+        if psycopg is None:
+            raise RuntimeError("DATABASE_URL 已配置，但缺少 psycopg 驱动，请安装 requirements.txt。")
+        return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
+    conn = sqlite3.connect(str(DB_FILE), timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+@contextmanager
+def db_session():
+    conn = connect_db()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
+
+
+def init_db() -> None:
+    if not IS_POSTGRES:
+        DB_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+    id_clause = "SERIAL PRIMARY KEY" if IS_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    with db_session() as conn:
+        if not IS_POSTGRES:
+            conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute(sql_query(f"""
+            CREATE TABLE IF NOT EXISTS users (
+                id {id_clause},
+                username TEXT NOT NULL,
+                username_key TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                salt TEXT NOT NULL,
+                rating INTEGER NOT NULL DEFAULT {START_RATING},
+                games INTEGER NOT NULL DEFAULT 0,
+                wins INTEGER NOT NULL DEFAULT 0,
+                losses INTEGER NOT NULL DEFAULT 0,
+                created_at BIGINT NOT NULL
+            )
+        """))
+        conn.execute(sql_query("""
+            CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                created_at BIGINT NOT NULL,
+                expires_at BIGINT NOT NULL
+            )
+        """))
+        conn.execute(sql_query("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)"))
+
+
+def normalize_username(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    username = value.strip()
+    if not USERNAME_RE.fullmatch(username):
+        return None
+    return username
+
+
+def validate_password(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    if not 6 <= len(value) <= 72:
+        return None
+    return value
+
+
+def password_hash(password: str, salt_hex: str) -> str:
+    salt = bytes.fromhex(salt_hex)
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS).hex()
+
+
+def verify_password(password: str, salt_hex: str, expected_hash: str) -> bool:
+    try:
+        actual = password_hash(password, salt_hex)
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(actual, expected_hash)
+
+
+def token_digest(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def row_to_user(row) -> dict:
+    return {
+        "id": int(row["id"]),
+        "username": row["username"],
+        "rating": int(row["rating"]),
+        "games": int(row["games"]),
+        "wins": int(row["wins"]),
+        "losses": int(row["losses"]),
+    }
+
+
+def public_user(user: dict) -> dict:
+    return {
+        "id": user["id"],
+        "username": user["username"],
+        "rating": user["rating"],
+        "games": user["games"],
+        "wins": user["wins"],
+        "losses": user["losses"],
+    }
+
+
+def issue_session(conn, user_id: int) -> str:
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+    conn.execute(
+        sql_query("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)"),
+        (token_digest(token), user_id, now, now + SESSION_TTL_SECONDS),
+    )
+    conn.execute(sql_query("DELETE FROM sessions WHERE expires_at <= ?"), (now,))
+    return token
+
+
+def user_for_token(token: object) -> dict | None:
+    if not isinstance(token, str) or not 16 <= len(token) <= 256:
+        return None
+    with db_session() as conn:
+        row = conn.execute(
+            sql_query("""
+                SELECT u.id, u.username, u.rating, u.games, u.wins, u.losses
+                FROM sessions s
+                JOIN users u ON u.id = s.user_id
+                WHERE s.token_hash = ? AND s.expires_at > ?
+            """),
+            (token_digest(token), int(time.time())),
+        ).fetchone()
+    return row_to_user(row) if row is not None else None
+
+
+def is_unique_violation(exc: Exception) -> bool:
+    return "unique" in str(exc).lower() or "duplicate key" in str(exc).lower()
+
+
+def register_account(data: dict) -> tuple[int, dict]:
+    username = normalize_username(data.get("username"))
+    if username is None:
+        raise ApiError(400, "用户名需为 3–16 位中文、字母、数字或下划线。")
+    password = validate_password(data.get("password"))
+    if password is None:
+        raise ApiError(400, "密码长度需为 6–72 位。")
+
+    salt = secrets.token_hex(16)
+    hashed = password_hash(password, salt)
+    now = int(time.time())
+    try:
+        with db_session() as conn:
+            conn.execute(
+                sql_query("""
+                    INSERT INTO users (username, username_key, password_hash, salt, rating, games, wins, losses, created_at)
+                    VALUES (?, ?, ?, ?, ?, 0, 0, 0, ?)
+                """),
+                (username, username.lower(), hashed, salt, START_RATING, now),
+            )
+            row = conn.execute(sql_query("SELECT * FROM users WHERE username_key = ?"), (username.lower(),)).fetchone()
+            user = row_to_user(row)
+            token = issue_session(conn, user["id"])
+    except Exception as exc:
+        if is_unique_violation(exc):
+            raise ApiError(409, "该用户名已被注册，换一个试试。") from exc
+        raise
+    return 201, {"ok": True, "token": token, "user": user}
+
+
+def login_account(data: dict) -> tuple[int, dict]:
+    raw_username = data.get("username")
+    raw_password = data.get("password")
+    if not isinstance(raw_username, str) or not isinstance(raw_password, str):
+        raise ApiError(401, "用户名或密码不正确。")
+    username_key = raw_username.strip().lower()
+    with db_session() as conn:
+        row = conn.execute(sql_query("SELECT * FROM users WHERE username_key = ?"), (username_key,)).fetchone()
+        if row is None or not verify_password(raw_password, row["salt"], row["password_hash"]):
+            raise ApiError(401, "用户名或密码不正确。")
+        user = row_to_user(row)
+        token = issue_session(conn, user["id"])
+    return 200, {"ok": True, "token": token, "user": user}
+
+
+def revoke_session(token: object) -> None:
+    if not isinstance(token, str) or not token:
+        return
+    with db_session() as conn:
+        conn.execute(sql_query("DELETE FROM sessions WHERE token_hash = ?"), (token_digest(token),))
+
+
+def fetch_leaderboard() -> list[dict]:
+    with db_session() as conn:
+        rows = conn.execute(sql_query("""
+            SELECT username, rating, games, wins, losses
+            FROM users
+            WHERE games > 0
+            ORDER BY rating DESC, games DESC, wins DESC, username_key ASC
+            LIMIT 50
+        """)).fetchall()
+    return [
+        {
+            "rank": index + 1,
+            "username": row["username"],
+            "rating": int(row["rating"]),
+            "games": int(row["games"]),
+            "wins": int(row["wins"]),
+            "losses": int(row["losses"]),
+        }
+        for index, row in enumerate(rows)
+    ]
+
+
+def enforce_auth_rate(ip: str) -> None:
+    """对注册与登录做简单的内存限流，降低暴力尝试风险。"""
+    now = time.time()
+    if len(AUTH_RATE) > 5000:
+        for key in list(AUTH_RATE):
+            AUTH_RATE[key] = [stamp for stamp in AUTH_RATE[key] if now - stamp < AUTH_RATE_WINDOW]
+            if not AUTH_RATE[key]:
+                AUTH_RATE.pop(key, None)
+    bucket = AUTH_RATE.setdefault(ip or "unknown", [])
+    bucket[:] = [stamp for stamp in bucket if now - stamp < AUTH_RATE_WINDOW]
+    if len(bucket) >= AUTH_RATE_LIMIT:
+        raise ApiError(429, "尝试次数过多，请稍后再试。")
+    bucket.append(now)
 
 
 # ────────────────────────────────────────────────────────────
@@ -273,9 +557,11 @@ class Room:
         self.code = code
         self.game = initial_state()
         self.rematch = [False, False]
-        # 每个座位保存 token（用于断线重连）和当前 WebSocket 处理器。
+        # 每个座位保存房间重连令牌、账号信息与当前 WebSocket 处理器。
         self.seats: list[dict | None] = [None, None]
         self.last_active = time.time()
+        self.rated_current_game = False
+        self.last_result: dict | None = None
 
     def presence(self) -> list[bool]:
         return [
@@ -298,10 +584,45 @@ class Room:
 
 
 ROOMS: dict[str, Room] = {}
+# 匹配大厅：等待中的连接，按进入顺序配对；同一时间一个账号只保留一个排队项。
+MATCH_QUEUE: list[dict] = []
 
 
 def make_token() -> str:
     return secrets.token_urlsafe(24)
+
+
+def make_seat(user: dict, room_token: str, ws: "GameSocket") -> dict:
+    return {
+        "token": room_token,
+        "ws": ws,
+        "user_id": user["id"],
+        "name": user["username"],
+        "rating": user["rating"],
+        "games": user["games"],
+        "wins": user["wins"],
+        "losses": user["losses"],
+    }
+
+
+def refresh_seat_identity(seat: dict, user: dict) -> None:
+    seat["name"] = user["username"]
+    seat["rating"] = user["rating"]
+    seat["games"] = user["games"]
+    seat["wins"] = user["wins"]
+    seat["losses"] = user["losses"]
+
+
+def seat_public(seat: dict | None) -> dict | None:
+    if seat is None:
+        return None
+    return {
+        "name": seat["name"],
+        "rating": seat["rating"],
+        "games": seat["games"],
+        "wins": seat["wins"],
+        "losses": seat["losses"],
+    }
 
 
 def normalize_code(value: object) -> str | None:
@@ -331,6 +652,129 @@ def cleanup_rooms(now: float | None = None) -> None:
             ROOMS.pop(code, None)
 
 
+def finalize_rated_game(room: Room) -> None:
+    """一局结束时按 Elo 更新双方评分。每局只结算一次，未完成的对局不计分。"""
+    if room.game["phase"] != "over" or room.rated_current_game:
+        return
+    room.rated_current_game = True
+    seat0, seat1 = room.seats
+    winner_seat = room.game.get("winner")
+    if (
+        seat0 is None or seat1 is None or
+        seat0["user_id"] == seat1["user_id"] or
+        winner_seat not in (0, 1)
+    ):
+        room.last_result = None
+        return
+
+    try:
+        with db_session() as conn:
+            row0 = conn.execute(sql_query("SELECT * FROM users WHERE id = ?"), (seat0["user_id"],)).fetchone()
+            row1 = conn.execute(sql_query("SELECT * FROM users WHERE id = ?"), (seat1["user_id"],)).fetchone()
+            if row0 is None or row1 is None:
+                room.last_result = None
+                return
+
+            rating0 = int(row0["rating"])
+            rating1 = int(row1["rating"])
+            expected0 = 1.0 / (1.0 + 10 ** ((rating1 - rating0) / 400.0))
+            score0 = 1.0 if winner_seat == 0 else 0.0
+            new0 = max(MIN_RATING, int(round(rating0 + ELO_K * (score0 - expected0))))
+            new1 = max(MIN_RATING, int(round(rating1 + ELO_K * ((1.0 - score0) - (1.0 - expected0)))))
+            wins0 = 1 if winner_seat == 0 else 0
+            wins1 = 1 - wins0
+
+            conn.execute(
+                sql_query("""
+                    UPDATE users
+                    SET rating = ?, games = games + 1, wins = wins + ?, losses = losses + ?
+                    WHERE id = ?
+                """),
+                (new0, wins0, wins1, seat0["user_id"]),
+            )
+            conn.execute(
+                sql_query("""
+                    UPDATE users
+                    SET rating = ?, games = games + 1, wins = wins + ?, losses = losses + ?
+                    WHERE id = ?
+                """),
+                (new1, wins1, wins0, seat1["user_id"]),
+            )
+
+        totals0 = {"rating": new0, "games": int(row0["games"]) + 1, "wins": int(row0["wins"]) + wins0, "losses": int(row0["losses"]) + wins1}
+        totals1 = {"rating": new1, "games": int(row1["games"]) + 1, "wins": int(row1["wins"]) + wins1, "losses": int(row1["losses"]) + wins0}
+        seat0.update(totals0)
+        seat1.update(totals1)
+        room.last_result = {
+            "winnerSeat": winner_seat,
+            "changes": [
+                {
+                    "seat": 0,
+                    "name": row0["username"],
+                    "before": rating0,
+                    "delta": new0 - rating0,
+                    "rating": new0,
+                },
+                {
+                    "seat": 1,
+                    "name": row1["username"],
+                    "before": rating1,
+                    "delta": new1 - rating1,
+                    "rating": new1,
+                },
+            ],
+        }
+    except Exception:  # noqa: BLE001 - 评分写入失败也应继续广播对局结果
+        logger.exception("更新 Elo 评分失败")
+        room.last_result = None
+
+
+def queued_entry_for_ws(ws: "GameSocket") -> dict | None:
+    for entry in MATCH_QUEUE:
+        if entry["ws"] is ws:
+            return entry
+    return None
+
+
+def broadcast_queue_status() -> None:
+    payload = {"type": "queue_status", "waiting": len(MATCH_QUEUE)}
+    for entry in MATCH_QUEUE:
+        safe_send(entry["ws"], payload)
+
+
+def remove_from_queue(ws: "GameSocket") -> bool:
+    removed = False
+    for entry in list(MATCH_QUEUE):
+        if entry["ws"] is ws:
+            MATCH_QUEUE.remove(entry)
+            removed = True
+    if removed:
+        broadcast_queue_status()
+    return removed
+
+
+def remove_account_from_queue(user_id: int, keep_ws: "GameSocket | None" = None) -> bool:
+    """同一账号从其他窗口重新进入匹配时，让旧窗口退出队列。"""
+    removed = False
+    for entry in list(MATCH_QUEUE):
+        if entry["user"]["id"] != user_id or entry["ws"] is keep_ws:
+            continue
+        MATCH_QUEUE.remove(entry)
+        removed = True
+        old_ws = entry["ws"]
+        safe_send(old_ws, {
+            "type": "queue_replaced",
+            "message": "该账号已在另一个窗口进入匹配，当前窗口已退出匹配大厅。",
+        })
+        try:
+            old_ws.close(code=4002, reason="Queue replaced by a newer connection")
+        except Exception:  # noqa: BLE001
+            pass
+    if removed:
+        broadcast_queue_status()
+    return removed
+
+
 def safe_send(ws: "GameSocket | None", payload: dict) -> bool:
     if ws is None:
         return False
@@ -346,8 +790,10 @@ def presence_payload(room: Room) -> dict:
         "room": room.code,
         "state": public_game(room.game),
         "seats": room.presence(),
+        "players": [seat_public(room.seats[0]), seat_public(room.seats[1])],
         "rematch": list(room.rematch),
         "seatCount": room.seat_count(),
+        "lastResult": room.last_result,
     }
 
 
@@ -356,7 +802,7 @@ def joined_payload(room: Room, seat: int) -> dict:
         "type": "room_joined",
         "room": room.code,
         "seat": seat,
-        "token": room.seats[seat]["token"],
+        "roomToken": room.seats[seat]["token"],
         **presence_payload(room),
     }
 
@@ -373,11 +819,13 @@ class GameSocket(tornado.websocket.WebSocketHandler):
         self.room_code: str | None = None
         self.seat: int | None = None
         self.token: str | None = None
+        self.account: dict | None = None
 
     def open(self, *args, **kwargs) -> None:
         self.room_code = None
         self.seat = None
         self.token = None
+        self.account = None
 
     def check_origin(self, origin: str) -> bool:
         # 没有 Origin 的非浏览器客户端（如自动化测试）直接允许。
@@ -395,6 +843,16 @@ class GameSocket(tornado.websocket.WebSocketHandler):
 
     def send_resume_failed(self, message: str) -> None:
         self.send_payload({"type": "resume_failed", "message": message})
+
+    def send_auth_failed(self, message: str) -> None:
+        self.send_payload({"type": "auth_failed", "message": message})
+
+    def authenticate_request(self, data: dict) -> dict:
+        user = user_for_token(data.get("token"))
+        if user is None:
+            raise AuthRequiredError("登录状态已失效，请重新登录。")
+        self.account = user
+        return user
 
     # ── 接收消息 ────────────────────────────────────────────
     def on_message(self, raw: str) -> None:
@@ -415,11 +873,15 @@ class GameSocket(tornado.websocket.WebSocketHandler):
             if message_type == "ping":
                 self.send_payload({"type": "pong"})
             elif message_type == "create":
-                self.handle_create()
+                self.handle_create(data)
             elif message_type == "join":
                 self.handle_join(data)
             elif message_type == "resume":
                 self.handle_resume(data)
+            elif message_type == "queue_join":
+                self.handle_queue_join(data)
+            elif message_type == "queue_cancel":
+                self.handle_queue_cancel()
             elif message_type == "move":
                 self.handle_move(data)
             elif message_type == "build":
@@ -430,6 +892,8 @@ class GameSocket(tornado.websocket.WebSocketHandler):
                 self.handle_leave()
             else:
                 self.send_error("未知指令。")
+        except AuthRequiredError as exc:
+            self.send_auth_failed(str(exc))
         except ActionError as exc:
             self.send_error(str(exc))
         except Exception:  # noqa: BLE001 - 网络服务的最外层兜底
@@ -437,27 +901,32 @@ class GameSocket(tornado.websocket.WebSocketHandler):
             self.send_error("服务器处理请求时出错，请重试。")
 
     # ── 房间操作 ────────────────────────────────────────────
-    def handle_create(self) -> None:
+    def handle_create(self, data: dict) -> None:
         if self.room_code is not None:
             raise ActionError("当前连接已经在房间中。")
+        if queued_entry_for_ws(self) is not None:
+            raise ActionError("请先取消匹配，再加入房间。")
+        user = self.authenticate_request(data)
         cleanup_rooms()
         if len(ROOMS) >= MAX_ROOMS:
             raise ActionError("当前房间数量已达上限，请稍后再试。")
 
         code = generate_room_code()
         room = Room(code)
-        token = make_token()
-        room.seats[0] = {"token": token, "ws": self}
+        room.seats[0] = make_seat(user, make_token(), self)
         ROOMS[code] = room
 
         self.room_code = code
         self.seat = 0
-        self.token = token
+        self.token = room.seats[0]["token"]
         self.send_payload(joined_payload(room, 0))
 
     def handle_join(self, data: dict) -> None:
         if self.room_code is not None:
             raise ActionError("当前连接已经在房间中。")
+        if queued_entry_for_ws(self) is not None:
+            raise ActionError("请先取消匹配，再加入房间。")
+        user = self.authenticate_request(data)
         code = normalize_code(data.get("code"))
         if code is None:
             raise ActionError("房间号应为 6 位字母数字，请检查后重试。")
@@ -466,22 +935,17 @@ class GameSocket(tornado.websocket.WebSocketHandler):
         if room is None:
             raise ActionError("房间不存在，请检查房间号。")
 
-        # 加入时如果携带了有效令牌，直接按重连处理。
-        token = data.get("token")
-        existing_seat = room.seat_for_token(token) if isinstance(token, str) else None
-        if existing_seat is not None:
-            self.attach(room, existing_seat, token)
-            return
-
         if room.seats[1] is not None:
             raise ActionError("房间已满，只支持两位玩家。")
 
-        new_token = make_token()
-        room.seats[1] = {"token": new_token, "ws": self}
+        if room.seats[0] is not None and room.seats[0]["user_id"] == user["id"]:
+            raise ActionError("这个账号已经坐在房间的红方座位，请换一个账号加入。")
+
+        room.seats[1] = make_seat(user, make_token(), self)
         room.last_active = time.time()
         self.room_code = code
         self.seat = 1
-        self.token = new_token
+        self.token = room.seats[1]["token"]
 
         self.send_payload(joined_payload(room, 1))
         broadcast_sync(room)
@@ -489,17 +953,25 @@ class GameSocket(tornado.websocket.WebSocketHandler):
     def handle_resume(self, data: dict) -> None:
         if self.room_code is not None:
             raise ActionError("当前连接已经在房间中。")
+        if queued_entry_for_ws(self) is not None:
+            raise ActionError("请先取消匹配，再加入房间。")
+        user = self.authenticate_request(data)
         code = normalize_code(data.get("room"))
-        token = data.get("token")
+        room_token = data.get("roomToken")
         room = ROOMS.get(code) if code else None
-        if room is None or not isinstance(token, str) or not token:
+        if room is None or not isinstance(room_token, str) or not room_token:
             self.send_resume_failed("房间不存在或已过期，请重新创建或加入。")
             return
-        seat = room.seat_for_token(token)
+        seat = room.seat_for_token(room_token)
         if seat is None:
-            self.send_resume_failed("身份校验失败，请重新加入房间。")
+            self.send_resume_failed("房间身份校验失败，请重新加入房间。")
             return
-        self.attach(room, seat, token)
+        seat_obj = room.seats[seat]
+        if seat_obj is None or seat_obj["user_id"] != user["id"]:
+            self.send_resume_failed("当前登录账号与这个座位不一致，请使用原账号重新加入。")
+            return
+        refresh_seat_identity(seat_obj, user)
+        self.attach(room, seat, room_token)
 
     def attach(self, room: Room, seat: int, token: str) -> None:
         seat_obj = room.seats[seat]
@@ -514,6 +986,7 @@ class GameSocket(tornado.websocket.WebSocketHandler):
             old_ws.room_code = None
             old_ws.seat = None
             old_ws.token = None
+            old_ws.account = None
             safe_send(old_ws, {
                 "type": "replaced",
                 "message": "本房间已在另一个窗口打开，当前窗口已退出联机。",
@@ -532,6 +1005,63 @@ class GameSocket(tornado.websocket.WebSocketHandler):
         self.send_payload(joined_payload(room, seat))
         broadcast_sync(room)
 
+    def handle_queue_join(self, data: dict) -> None:
+        if self.room_code is not None:
+            raise ActionError("请先退出当前房间，再加入匹配。")
+        if queued_entry_for_ws(self) is not None:
+            raise ActionError("已经在匹配队列中。")
+        user = self.authenticate_request(data)
+        cleanup_rooms()
+        remove_account_from_queue(user["id"], keep_ws=self)
+
+        if MATCH_QUEUE:
+            if len(ROOMS) >= MAX_ROOMS:
+                raise ActionError("当前房间数量已达上限，请稍后再试。")
+            opponent = None
+            while MATCH_QUEUE:
+                candidate = MATCH_QUEUE.pop(0)
+                if candidate["ws"].room_code is None:
+                    opponent = candidate
+                    break
+            if opponent is not None:
+                self.start_matched_room(opponent, user)
+                broadcast_queue_status()
+                return
+
+        MATCH_QUEUE.append({
+            "ws": self,
+            "user": user,
+            "joined_at": time.time(),
+        })
+        self.send_payload({
+            "type": "queue_joined",
+            "waiting": len(MATCH_QUEUE),
+            "position": len(MATCH_QUEUE),
+        })
+
+    def start_matched_room(self, opponent: dict, user: dict) -> None:
+        opponent_ws = opponent["ws"]
+        opponent_user = opponent["user"]
+        code = generate_room_code()
+        room = Room(code)
+        room.seats[0] = make_seat(opponent_user, make_token(), opponent_ws)
+        room.seats[1] = make_seat(user, make_token(), self)
+        ROOMS[code] = room
+
+        for ws, seat, participant in ((opponent_ws, 0, opponent_user), (self, 1, user)):
+            ws.room_code = code
+            ws.seat = seat
+            ws.token = room.seats[seat]["token"]
+            ws.account = participant
+            ws.send_payload(joined_payload(room, seat))
+        broadcast_sync(room)
+
+    def handle_queue_cancel(self) -> None:
+        if self.room_code is not None:
+            raise ActionError("当前不在匹配队列中。")
+        remove_from_queue(self)
+        self.send_payload({"type": "queue_left", "waiting": len(MATCH_QUEUE)})
+
     def current_room(self) -> Room:
         if self.room_code is None or self.seat is None:
             raise ActionError("请先创建或加入房间。")
@@ -541,6 +1071,8 @@ class GameSocket(tornado.websocket.WebSocketHandler):
         seat_obj = room.seats[self.seat]
         if seat_obj is None or seat_obj["ws"] is not self:
             raise ActionError("房间连接已失效，请重新进入。")
+        if self.account is None or seat_obj["user_id"] != self.account["id"]:
+            raise ActionError("账号与房间座位不一致，请重新进入。")
         return room
 
     def require_both_online(self, room: Room) -> None:
@@ -556,6 +1088,7 @@ class GameSocket(tornado.websocket.WebSocketHandler):
             raise ActionError("移动指令格式不正确。")
         r, c = to.get("r"), to.get("c")
         apply_move(room.game, self.seat, piece_id, r, c)
+        finalize_rated_game(room)
         room.last_active = time.time()
         broadcast_sync(room)
 
@@ -564,6 +1097,7 @@ class GameSocket(tornado.websocket.WebSocketHandler):
         self.require_both_online(room)
         r, c = data.get("r"), data.get("c")
         apply_build(room.game, self.seat, r, c)
+        finalize_rated_game(room)
         room.last_active = time.time()
         broadcast_sync(room)
 
@@ -575,10 +1109,13 @@ class GameSocket(tornado.websocket.WebSocketHandler):
         if all(room.rematch):
             room.game = initial_state()
             room.rematch = [False, False]
+            room.rated_current_game = False
+            room.last_result = None
         room.last_active = time.time()
         broadcast_sync(room)
 
     def handle_leave(self) -> None:
+        remove_from_queue(self)
         code = self.room_code
         room = ROOMS.pop(code, None) if code else None
 
@@ -594,15 +1131,18 @@ class GameSocket(tornado.websocket.WebSocketHandler):
         self.room_code = None
         self.seat = None
         self.token = None
+        self.account = None
         self.send_payload({"type": "left"})
 
     def on_close(self) -> None:
+        remove_from_queue(self)
         code = self.room_code
         seat_index = self.seat
         # 先清空自身绑定，保证旧连接被替换时不会影响新连接。
         self.room_code = None
         self.seat = None
         self.token = None
+        self.account = None
 
         if code is None or seat_index is None:
             return
@@ -635,10 +1175,108 @@ class HealthHandler(tornado.web.RequestHandler):
     def get(self) -> None:
         self.set_header("Content-Type", "application/json; charset=utf-8")
         self.set_header("Cache-Control", "no-store")
-        self.finish({"ok": True, "rooms": len(ROOMS)})
+        self.finish({
+            "ok": True,
+            "rooms": len(ROOMS),
+            "queued": len(MATCH_QUEUE),
+            "database": "postgres" if IS_POSTGRES else "sqlite",
+        })
+
+
+class ApiHandler(tornado.web.RequestHandler):
+    """账号相关 JSON API 的公共基类。"""
+
+    def set_default_headers(self) -> None:
+        self.set_header("Content-Type", "application/json; charset=utf-8")
+        self.set_header("Cache-Control", "no-store, max-age=0")
+        self.set_header("X-Content-Type-Options", "nosniff")
+
+    def execute_api(self, action) -> None:
+        try:
+            status, payload = action()
+            self.set_status(status)
+            self.finish(payload)
+        except ApiError as exc:
+            self.set_status(exc.status)
+            self.finish({"ok": False, "error": str(exc)})
+        except Exception:  # noqa: BLE001
+            logger.exception("处理账号 API 请求时出错")
+            self.set_status(500)
+            self.finish({"ok": False, "error": "服务器开小差了，请稍后重试。"})
+
+    def read_json(self) -> dict:
+        body = self.request.body
+        if not body:
+            return {}
+        if len(body) > MAX_API_BODY:
+            raise ApiError(413, "请求内容过长。")
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise ApiError(400, "请求格式不正确。")
+        if not isinstance(data, dict):
+            raise ApiError(400, "请求格式不正确。")
+        return data
+
+    def bearer_token(self) -> str | None:
+        header = self.request.headers.get("Authorization", "")
+        if header.startswith("Bearer "):
+            return header[7:].strip() or None
+        return None
+
+    def require_user(self) -> dict:
+        user = user_for_token(self.bearer_token())
+        if user is None:
+            raise ApiError(401, "请先登录账号。")
+        return user
+
+
+class RegisterHandler(ApiHandler):
+    def post(self) -> None:
+        def action():
+            enforce_auth_rate(self.request.remote_ip)
+            return register_account(self.read_json())
+        self.execute_api(action)
+
+
+class LoginHandler(ApiHandler):
+    def post(self) -> None:
+        def action():
+            enforce_auth_rate(self.request.remote_ip)
+            return login_account(self.read_json())
+        self.execute_api(action)
+
+
+class LogoutHandler(ApiHandler):
+    def post(self) -> None:
+        def action():
+            revoke_session(self.bearer_token())
+            return 200, {"ok": True}
+        self.execute_api(action)
+
+
+class MeHandler(ApiHandler):
+    def get(self) -> None:
+        def action():
+            user = self.require_user()
+            return 200, {"ok": True, "user": user}
+        self.execute_api(action)
+
+
+class LeaderboardHandler(ApiHandler):
+    def get(self) -> None:
+        def action():
+            return 200, {
+                "ok": True,
+                "players": fetch_leaderboard(),
+                "k": ELO_K,
+                "startRating": START_RATING,
+            }
+        self.execute_api(action)
 
 
 def make_app() -> tornado.web.Application:
+    init_db()
     cleanup_rooms()
     return tornado.web.Application(
         [
@@ -646,6 +1284,11 @@ def make_app() -> tornado.web.Application:
             (r"/index\.html", IndexHandler),
             (r"/ws", GameSocket),
             (r"/healthz", HealthHandler),
+            (r"/api/register", RegisterHandler),
+            (r"/api/login", LoginHandler),
+            (r"/api/logout", LogoutHandler),
+            (r"/api/me", MeHandler),
+            (r"/api/leaderboard", LeaderboardHandler),
         ],
         websocket_ping_interval=20,
         websocket_ping_timeout=30,
