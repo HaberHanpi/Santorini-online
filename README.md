@@ -1,44 +1,54 @@
 # 圣托里尼 · 双人对弈
 
-把知乎文章里的「圣托里尼 5×5 变体棋」做成了可直接游玩的网页游戏。支持本地同屏、账号注册登录、快速匹配大厅、异地联机房间、断线重连，以及基于 Elo 的天梯评分和排行榜。
+把知乎文章里的「圣托里尼 5×5 变体棋」做成了可直接游玩的网页游戏。项目采用多页面 + ES Module 结构：登录、主菜单、个人资料、模式选择、联机大厅、排行榜和对局分别由独立页面负责，账号、接口、规则、界面工具和联机逻辑由 `js/` 模块复用。
 
-## 两种玩法
+## 页面与流程
 
-### 1. 本地同屏（离线）
+- `index.html`：登录 / 注册页。进入游戏前需要登录，**单机模式同样需要登录**；已登录时会自动跳转。
+- `menu.html`：主菜单。三个入口对应：
+  - **我的** → `profile.html`
+  - **模式** → `modes.html`
+  - **排行榜** → `leaderboard.html`
+- `profile.html`：查看用户名、Elo 评分、联机对局数、胜场、负场、胜率，退出登录。
+- `modes.html`：选择单机或联机。
+- `online.html`：联机大厅（快速匹配、创建房间、输入房间号加入、恢复当前房间）。
+- `game.html`：对局页。`game.html?mode=local` 为单机，`game.html?room=房间号` 为联机。
+- 未登录时访问任一内页会跳转到登录页，登录后自动回到原页面；刷新页面会重新校验登录状态。
+- 登录会话保存在 `localStorage`；房间重连令牌与当前房间号保存在 `sessionStorage`；单机棋局存档保存在当前标签页的 `sessionStorage`。
+- 对局中点击顶部「菜单」会返回 `menu.html`。单机棋局会自动保存，稍后从「模式 → 单机对战」可继续；联机对局中途返回主菜单会暂时断开实时连接，但房间和座位会保留，可在联机大厅点击「继续对局」。只有点击对局页的「退出房间」才会结束联机房间。
 
-直接双击 `index.html`，或用任意静态服务器打开：
+## 两种游玩模式
 
-```powershell
-python -m http.server 8765
-# 浏览器访问 http://127.0.0.1:8765
-```
+### 1. 单机同屏（需要先登录）
 
-两人共用一台设备，红方先行。此方式不需要后端，页面里的「联机」按钮会提示需要通过在线地址访问。
+1. 启动后端：
+
+   ```powershell
+   pip install -r requirements.txt
+   python server.py
+   ```
+
+2. 打开 <http://127.0.0.1:8765>，注册账号并登录。
+3. 进入 **主菜单 → 模式 → 单机对战**。
+4. 两人共用一台设备，红方先行；单机对局不计入 Elo，并会自动保存在当前标签页。
+
+说明：单机棋局在浏览器本地运行，但账号登录由 `server.py` 的账号 API 验证，因此需要通过 `server.py` 提供的网址访问。直接双击 `index.html` 时没有登录服务，登录提交会显示网络连接失败。
 
 ### 2. 异地联机（账号 + 天梯）
 
-```powershell
-pip install -r requirements.txt
-python server.py
-```
-
-打开 <http://127.0.0.1:8765>：
-
-1. 点击顶部「联机」，在弹窗里注册账号并登录（已有账号直接登录）。
-2. **快速匹配**：点击「快速匹配」进入匹配大厅，系统按到达顺序寻找对手；匹配成功后自动分配红蓝并开局。
-3. **邀请好友**：红方点击「创建房间」→「复制邀请链接」发给好友（或告诉对方 6 位房间号）；蓝方登录自己的账号，打开链接（房间号会自动填入）并点击「加入」，双方自动进入同一局。
+1. 登录后进入 **主菜单 → 模式 → 联机对战**。
+2. **快速匹配**：在联机大厅点击「快速匹配」，配对成功后自动分配红蓝并进入 `game.html`。
+3. **邀请好友**：点击「创建房间」后会自动进入房间对局页；点击「复制邀请链接」发给好友（或告诉对方 6 位房间号）；好友登录自己的账号，打开链接（`online.html?room=房间号` 会自动填入）并点击「加入」。
 4. 对局中服务端校验每一步，双方棋盘实时同步；对局结束后按 Elo 更新双方评分，并在结算界面显示分数变化。
 5. 双方都点「再来一局」后重开；每一局都会单独计入天梯。
 
-说明：联机入口必须通过 `server.py` 提供的网址访问，直接打开 `index.html` 只能本地对弈。
-
 ## 匹配大厅
 
-- 已登录账号在「联机」弹窗点击「快速匹配」即可进入匹配大厅；顶部状态栏会显示已等待时间和大厅人数，点击「取消匹配」可退出排队。
-- 匹配按进入大厅的先后顺序进行：先进入大厅的玩家执红，后进入的玩家执蓝，配对成功后双方自动进入同一房间并开局；匹配到的对局同样计入 Elo。
+- 在 `online.html` 点击「快速匹配」进入匹配队列；页面会显示已等待时间和大厅人数，点击「取消匹配」可退出排队。
+- 匹配按进入大厅的先后顺序进行：先进入大厅的玩家执红，后进入的玩家执蓝，配对成功后双方自动进入对局页；匹配到的对局同样计入 Elo。
 - 同一账号同时只保留一个排队项；在另一个窗口重新进入匹配时，旧窗口会自动退出大厅。
-- 等待期间可以取消匹配，回到「联机」弹窗选择创建房间或输入房间号；处于匹配队列时，创建/加入房间的入口会暂时锁定。
-- 关闭标签页或连接断开后，排队项会自动移除；如果此时另一名玩家正在排队，网络中断会让你退出等待，重新点击「快速匹配」即可。
+- 等待期间创建/加入房间的按钮会暂时锁定；取消匹配后可继续选择其他玩法。
+- 关闭标签页或连接断开后，排队项会自动移除；重新打开 `online.html` 点击「快速匹配」即可再次排队。
 - 匹配大厅和房间都在服务端进程内存中，服务端重启后会清空；账号、会话和 Elo 分数由数据库持久化。
 
 ## 账号与 Elo 天梯
@@ -56,7 +66,7 @@ python server.py
 
 - 房间为 6 位大写字母数字，创建者执红先手，加入者执蓝；同一账号只可占据一个座位，自己的房间需由另一位玩家加入。
 - **服务端权威**：移动、建造、胜负与 Elo 结算都由 `server.py` 校验并广播，浏览器端只负责渲染。
-- **断线重连**：同一标签页刷新会自动凭账号登录状态和房间令牌恢复座位与棋局；网络断开时自动重连。登录状态失效时会弹出登录框，重新登录后会自动回到原来的房间。
+- **断线重连**：同一标签页刷新会自动凭账号登录状态和房间令牌恢复座位与棋局；网络断开时自动重连。登录状态失效时会回到登录页，重新登录后会自动回到原来的房间。对局中返回主菜单或联机大厅时，座位也会保留一段时间。
 - **再来一局**：结算界面点「再来一局」会向对方发起申请，对方点击「接受再战」后服务端重置棋盘。
 - **退出房间**：任意一方退出即关闭房间；仅关闭标签页时座位会保留一段时间，等待同一标签页刷新重连。
 - 联机模式下未开放悔棋和单方面重开，防止双方状态不一致。
@@ -75,10 +85,10 @@ Render 免费 Web Service 的文件系统是临时的：本地 SQLite 的改动�
 
 Zeabur 已公告将于 2026-12-31 停止运营。Hugging Face 对国内部分网络的注册请求会返回 418（被区域或反机器人策略拦截），因此国内用户可以使用魔搭创空间（ModelScope Studio）的 Docker 创空间：平台在国内可直接访问，创建和使用无需信用卡，只要求绑定阿里云账号并完成实名认证。数据可以使用创空间自带的 `/mnt/workspace` 持久卷保存 SQLite，也可以接入 Neon 免费 PostgreSQL。
 
-1. 项目根目录已经提供适用于魔搭的 `Dockerfile`：Python 3.10、监听 0.0.0.0:7860。每次修改代码后，把 `index.html`、`server.py`、`requirements.txt`、`Dockerfile` 上传到 GitHub 仓库保存版本。
+1. 项目根目录已经提供适用于魔搭的 `Dockerfile`：Python 3.10、监听 0.0.0.0:7860，并复制所有页面、`css/` 和 `js/`。每次修改代码后，把完整项目上传到 GitHub 仓库保存版本：`index.html`、`menu.html`、`profile.html`、`modes.html`、`online.html`、`leaderboard.html`、`game.html`、`css/`、`js/`、`server.py`、`requirements.txt`、`Dockerfile`。
 2. 打开 <https://modelscope.cn/studios/create>，登录魔搭账号；按页面提示绑定阿里云账号并完成实名认证。
 3. 创建创空间时 SDK 选择 **Docker**，可见性选择 **公开**，名称可填 `santorini-online`。
-4. 进入创空间的 **空间文件**，点击 **添加文件 → 上传文件**，把 `Dockerfile`、`index.html`、`server.py`、`requirements.txt` 上传到 `master` 分支。创空间自带的 `README.md` 保留即可，项目的 GitHub 版 `README.md` 不用上传到这里。
+4. 进入创空间的 **空间文件**，点击 **添加文件 → 上传文件**，上传 `Dockerfile`、`server.py`、`requirements.txt`、7 个 HTML 页面，以及 `css`、`js` 两个文件夹，提交到 `master` 分支。创空间自带的 `README.md` 保留即可，项目的 GitHub 版 `README.md` 不用上传到这里。
 5. 配置数据持久化（在创空间的 **设置 → 环境变量** 中二选一）：
    - **最省事**：添加 `SANTORINI_DB=/mnt/workspace/santorini.db`。`/mnt/workspace` 是魔搭提供的持久化目录，SQLite 账号库会保存在这里，无需再注册其他数据库。
    - **或者使用 PostgreSQL**：打开 <https://neon.com> 新建 Project，复制连接串（免费方案无需信用卡），添加 `DATABASE_URL=postgresql://...`。同时设置两项时，`DATABASE_URL` 优先。
@@ -91,7 +101,7 @@ Zeabur 已公告将于 2026-12-31 停止运营。Hugging Face 对国内部分网
 
 ### Render + Neon 免费部署（需通过银行卡验证）
 
-1. 把最新的 `index.html`、`server.py`、`requirements.txt`、`README.md` 上传或覆盖到 GitHub 仓库。
+1. 把完整前端（7 个 HTML 页面、`css/`、`js/`）、`server.py`、`requirements.txt`、`Dockerfile` 和 `README.md` 上传或覆盖到 GitHub 仓库。
 2. 打开 <https://neon.com> 注册并新建一个 Project（区域尽量与 Render 服务一致），在 Connect 里复制 PostgreSQL 连接串，形如 `postgresql://user:password@ep-xxxx.region.aws.neon.tech/neondb?sslmode=require`。
 3. 回到 Render 的服务页面，进入 **Environment → Add Environment Variable**：Key 填 `DATABASE_URL`，Value 粘贴上一步的连接串，保存并等待服务重新部署。
 4. Render 配置保持：Runtime 为 Python 3，Build Command 为 `pip install -r requirements.txt`，Start Command 为 `python server.py`，Instance Type 为 Free。
@@ -127,11 +137,32 @@ Zeabur 已公告将于 2026-12-31 停止运营。Hugging Face 对国内部分网
 
 ## 文件一览
 
-| 文件 | 作用 |
+| 文件 / 目录 | 作用 |
 | --- | --- |
-| `index.html` | 单文件前端：界面、样式、本地规则、账号面板、匹配大厅、天梯排行榜与联机客户端 |
-| `server.py` | Tornado 服务器：页面托管、注册登录 API、PostgreSQL/SQLite、Elo、匹配队列、WebSocket 房间与权威规则校验 |
-| `Dockerfile` | Hugging Face Spaces 等容器平台使用的部署文件，固定监听 7860 端口 |
+| `index.html` | 登录 / 注册页面 |
+| `menu.html` | 主菜单：我的、模式、排行榜 |
+| `profile.html` | 个人资料与退出登录 |
+| `modes.html` | 单机 / 联机模式选择 |
+| `online.html` | 联机大厅：快速匹配、创建房间、加入房间 |
+| `leaderboard.html` | Elo 排行榜页面 |
+| `game.html` | 对局页面，支持单机与联机 |
+| `css/base.css` | 设计变量、重置、顶部栏、账号表单、弹窗、提示等通用样式 |
+| `css/pages.css` | 登录页、菜单、个人资料、模式选择、联机大厅与排行榜页面样式 |
+| `css/game.css` | 棋盘、回合面板、玩家卡片、日志、结算与联机房间条样式 |
+| `css/responsive.css` | 响应式布局调整 |
+| `js/api.js` | 账号会话、API 请求、登录校验与退出 |
+| `js/session.js` | 房间凭据、当前房间、邀请链接与页面提示传递 |
+| `js/ui.js` | 顶部账号信息、Toast、弹窗关闭等界面工具 |
+| `js/rules.js` | 圣托里尼规则、初始布局与状态快照 |
+| `js/auth.js` | 登录 / 注册页逻辑 |
+| `js/menu.js` | 主菜单逻辑 |
+| `js/profile.js` | 个人资料页逻辑 |
+| `js/modes.js` | 模式选择页逻辑 |
+| `js/online.js` | 联机大厅与匹配队列逻辑 |
+| `js/leaderboard.js` | 排行榜页面逻辑 |
+| `js/game.js` | 对局页逻辑：单机规则、联机 WebSocket、重连、结算 |
+| `server.py` | Tornado 服务器：多页面与静态模块托管、注册登录 API、PostgreSQL/SQLite、Elo、匹配队列、WebSocket 房间与权威规则校验 |
+| `Dockerfile` | 魔搭 / Hugging Face 等容器平台部署文件，固定监听 7860 端口 |
 | `requirements.txt` | Python 依赖（Tornado、psycopg） |
 | `.gitignore` | 忽略本地数据库、缓存与环境变量文件 |
 | `README.md` | 本说明 |

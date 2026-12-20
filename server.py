@@ -1196,6 +1196,26 @@ class IndexHandler(tornado.web.RequestHandler):
         self.finish(html)
 
 
+ALLOWED_PAGES = {
+    "index.html", "menu.html", "profile.html", "modes.html",
+    "online.html", "leaderboard.html", "game.html",
+}
+
+
+class PageHandler(tornado.web.RequestHandler):
+    def get(self, page: str) -> None:
+        if page not in ALLOWED_PAGES:
+            raise tornado.web.HTTPError(404)
+        try:
+            html = (BASE_DIR / page).read_text(encoding="utf-8")
+        except OSError:
+            raise tornado.web.HTTPError(404, reason=f"{page} is missing")
+        self.set_header("Content-Type", "text/html; charset=utf-8")
+        self.set_header("Cache-Control", "no-store, max-age=0")
+        self.set_header("X-Content-Type-Options", "nosniff")
+        self.finish(html)
+
+
 class HealthHandler(tornado.web.RequestHandler):
     def get(self) -> None:
         self.set_header("Content-Type", "application/json; charset=utf-8")
@@ -1310,7 +1330,9 @@ def make_app() -> tornado.web.Application:
     return tornado.web.Application(
         [
             (r"/", IndexHandler),
-            (r"/index\.html", IndexHandler),
+            (r"/(index\.html|menu\.html|profile\.html|modes\.html|online\.html|leaderboard\.html|game\.html)", PageHandler),
+            (r"/css/(.*)", tornado.web.StaticFileHandler, {"path": str(BASE_DIR / "css")}),
+            (r"/js/(.*)", tornado.web.StaticFileHandler, {"path": str(BASE_DIR / "js")}),
             (r"/ws", GameSocket),
             (r"/healthz", HealthHandler),
             (r"/api/register", RegisterHandler),

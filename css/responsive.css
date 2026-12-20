@@ -1,0 +1,178 @@
+  /* ── Responsive ───────────────────────────────────────── */
+  @media (min-width: 1180px) and (min-height: 880px) {
+    .board-shell, .online-bar { width: min(100%, 620px); }
+  }
+  @media (max-width: 900px) {
+    .app { padding-top: 16px; }
+    .topbar { margin-bottom: 14px; }
+    .layout {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 14px;
+    }
+    .sidebar { display: contents; }
+    .board-area { order: 2; gap: 11px; }
+    .board-shell { width: min(100%, 600px); order: initial; }
+    .turn-card { order: 1; }
+    .players { order: 3; }
+    .log-card { order: 4; }
+    .rules-card { order: 5; }
+    .players, .log-card, .rules-card { width: 100%; }
+  }
+  @media (max-width: 640px) {
+    .app { padding: 14px 13px 24px; }
+    .topbar { gap: 10px; margin-bottom: 12px; }
+    .brand { gap: 9px; }
+    .brand-mark { width: 40px; height: 40px; }
+    .brand-copy .kicker { font-size: 8px; letter-spacing: .12em; margin-bottom: 3px; }
+    .brand-copy h1 { font-size: 25px; }
+    .brand-sub { display: none; }
+    .head-actions { gap: 5px; }
+    .head-btn {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: 50%;
+    }
+    .head-btn .btn-label { display: none; }
+    .head-btn svg { width: 18px; height: 18px; }
+    .board-shell { padding: 12px; border-radius: 25px; }
+    .board-shell::after { inset: 6px; border-radius: 20px; }
+    .board-layout {
+      grid-template-columns: 14px minmax(0, 1fr);
+      grid-template-rows: auto 14px;
+      gap: 4px;
+    }
+    .board-grid {
+      gap: 5px;
+      padding: 7px;
+      border-radius: 16px;
+    }
+    .coords-x, .coords-y { font-size: 9px; }
+    .cell { --lift: 4.5px; border-radius: 14%; }
+    .piece { border-width: 1.5px; }
+    .lvl-badge { min-width: 15px; height: 15px; padding: 0 3px; font-size: 8.5px; top: 3%; right: 4%; }
+    .dome::before { width: 2px; height: 26%; top: -22%; }
+    .board-caption { font-size: 11.5px; gap: 10px; }
+    .board-caption span { gap: 9px; }
+    .panel { padding: 15px; border-radius: 20px; }
+    .turn-name { font-size: 25px; }
+    .turn-card::before { right: -35px; top: -50px; }
+    .turn-guide { min-height: 38px; margin: 8px 0 12px; font-size: 12.5px; }
+    .steps li { padding: 8px 6px; gap: 5px; font-size: 11.5px; }
+    .step-num { width: 19px; height: 19px; font-size: 10px; }
+    .player-card { padding: 9px 10px; gap: 7px; border-radius: 16px; }
+    .player-avatar { width: 29px; height: 29px; }
+    .player-avatar svg { width: 15px; height: 15px; }
+    .player-name { font-size: 16px; }
+    .player-meta { font-size: 9.5px; }
+    .player-state { padding: 3px 5px; font-size: 9px; }
+    .player-card.is-winner::after { border-radius: 19px; }
+    .log-list { max-height: 108px; }
+    .result { border-radius: 25px; padding: 15px; }
+    .result-card { padding: 23px 18px 19px; border-radius: 22px; }
+    .result-title { font-size: 29px; }
+    .result-icon { width: 56px; height: 56px; margin-bottom: 10px; }
+    .result-icon svg { width: 29px; height: 29px; }
+    .result-text { font-size: 13px; margin-bottom: 17px; }
+    .result-elo { margin: -4px auto 15px; padding: 7px 9px; font-size: 11.5px; }
+    dialog.modal { border-radius: 22px; }
+    .modal-head { padding: 19px 18px 10px; }
+    .modal-head h2 { font-size: 24px; }
+    .modal-body { padding: 0 18px 3px; }
+    .modal-foot { padding: 12px 18px 16px; }
+    .rule-block h3 { font-size: 16.5px; }
+    .rule-block p, .rule-block li { font-size: 13px; }
+    .confirm-body { padding: 23px 20px 20px; }
+    .online-bar { width: 100%; gap: 7px; padding: 8px 9px 8px 12px; }
+    .online-bar-actions { gap: 5px; }
+    .online-mini-btn { padding: 6px 9px; }
+    .online-modal .modal-body { padding-bottom: 16px; }
+    .online-lead { font-size: 12.5px; }
+    .online-room-box { padding: 14px; }
+    .online-room-code { font-size: 32px; }
+    .online-link-input { font-size: 11px; }
+    .account-bar { padding: 9px 10px; gap: 8px; }
+    .account-badge { width: 30px; height: 30px; font-size: 15px; }
+    .account-info strong { font-size: 13px; }
+    .account-info span { font-size: 10.5px; }
+    .auth-modal .modal-body { padding-bottom: 18px; }
+    .leaderboard-head, .leaderboard-row { grid-template-columns: 34px minmax(0, 1fr) 50px 64px; gap: 4px; }
+    .leaderboard-head { padding-left: 6px; padding-right: 6px; }
+    .leaderboard-row { padding: 9px 6px; font-size: 11.5px; }
+    .leaderboard-rank { font-size: 15px; }
+    .leaderboard-record { font-size: 10.5px; }
+  }
+  @media (max-width: 430px) {
+    .topbar { gap: 8px; }
+    .brand { gap: 8px; }
+    .brand-mark { width: 36px; height: 36px; }
+    .brand-copy .kicker { display: none; }
+    .brand-copy h1 { font-size: 23px; }
+    .head-actions { gap: 4px; }
+    .head-btn { width: 33px; height: 33px; }
+    .head-btn svg { width: 17px; height: 17px; }
+    .online-bar { flex-wrap: wrap; border-radius: 18px; justify-content: flex-start; }
+    .online-bar-info { flex-basis: 100%; }
+    .online-bar-actions { width: 100%; justify-content: flex-end; }
+    .online-bar-actions .online-mini-btn { padding: 6px 12px; }
+    .online-room-code { font-size: 29px; }
+    .online-link-row { flex-wrap: wrap; }
+    .online-link-row .btn { width: 100%; }
+  }
+  @media (max-width: 380px) {
+    .player-meta { display: none; }
+    .players { gap: 8px; }
+    .cell { --lift: 4px; }
+    .steps { gap: 4px; }
+    .steps li { padding: 7px 4px; gap: 4px; font-size: 11px; }
+    .step-num { width: 17px; height: 17px; font-size: 9px; }
+    .online-link-row .btn { width: 100%; }
+  }
+  @media (max-width: 640px) {
+    .auth-gate-hero { padding: 19px 19px 16px; }
+    .auth-gate-hero h2 { font-size: 29px; }
+    .auth-gate-mark { width: 43px; height: 43px; border-radius: 13px; }
+    .auth-gate-mark svg { width: 27px; height: 27px; }
+    .auth-gate .modal-head { padding: 16px 19px 9px; }
+    .auth-gate .modal-head h2 { font-size: 23px; }
+    .auth-gate .modal-body { padding-left: 19px; padding-right: 19px; }
+    .game-menu-head { padding: 16px 16px 13px; gap: 9px; }
+    .game-menu-mark { width: 36px; height: 36px; border-radius: 12px; }
+    .game-menu-mark svg { width: 20px; height: 20px; }
+    .game-menu-brand { gap: 9px; }
+    .game-menu-brand h2 { font-size: 22px; }
+    .game-menu-brand .eyebrow { font-size: 8px; }
+    .menu-subtitle { display: none; }
+    .game-menu-body { padding: 16px 16px 20px; }
+    .menu-heading { font-size: 24px; }
+    .menu-lead { margin-bottom: 14px; font-size: 11.5px; }
+    .menu-item { padding: 12px 12px; gap: 11px; border-radius: 16px; }
+    .menu-item-icon { width: 40px; height: 40px; border-radius: 12px; }
+    .menu-item-icon svg { width: 20px; height: 20px; }
+    .menu-item-copy strong { font-size: 19px; }
+    .menu-item-copy small { font-size: 10.5px; }
+    .menu-footer-note { margin-top: 14px; font-size: 9.5px; }
+    .profile-hero { flex-wrap: wrap; padding: 14px; gap: 11px; }
+    .profile-avatar { width: 52px; height: 52px; font-size: 22px; }
+    .profile-id strong { font-size: 21px; }
+    .profile-rating { margin-left: auto; }
+    .profile-rating strong { font-size: 27px; }
+    .profile-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mode-grid { grid-template-columns: 1fr; }
+    .mode-card { min-height: 0; padding: 14px; gap: 7px; }
+    .mode-card strong { font-size: 19px; }
+    .mode-card p { font-size: 11px; }
+  }
+  @media (max-width: 520px) {
+    .menu-account-chip { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }

@@ -9,7 +9,10 @@ WORKDIR /home/user/app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY index.html server.py ./
+COPY index.html menu.html profile.html modes.html online.html leaderboard.html game.html ./
+COPY css ./css
+COPY js ./js
+COPY server.py ./
 
 EXPOSE 7860
 
