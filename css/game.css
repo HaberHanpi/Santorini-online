@@ -738,13 +738,14 @@
     font-size: 12.5px;
     line-height: 1.55;
   }
-  .quick-rules li { display: flex; align-items: flex-start; gap: 8px; }
+  .quick-rules li { position: relative; display: block; padding-left: 14px; }
   .quick-rules li::before {
     content: "";
-    flex: none;
+    position: absolute;
+    left: 0;
+    top: .6em;
     width: 6px;
     height: 6px;
-    margin-top: 6px;
     border-radius: 50%;
     background: var(--gold-strong);
     box-shadow: 0 0 0 3px rgba(229, 185, 95, .2);

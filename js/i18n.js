@@ -1,5 +1,10 @@
+import { EN_TEXT, EN_PATTERNS } from './i18n-dict.js?v=8';
+
 const STORAGE_KEY = 'santorini-lang-v1';
 const DEFAULT_LANG = 'zh-CN';
+const HAS_CJK = /[\u3400-\u9fff]/;
+const ATTR_NAMES = ['placeholder', 'title', 'aria-label'];
+const SKIP_SELECTOR = '[data-no-i18n], #languageMenu, #onlineCode, #resumeRoomCode, [data-user-name], .user-chip-avatar, .user-chip-copy strong';
 
 const TRANSLATIONS = {
   'title.index': { 'zh-CN': '圣托里尼 · 登录', en: 'Santorini · Sign In' },
@@ -76,41 +81,187 @@ function applyStaticTranslations() {
   });
 }
 
-function buildLanguageSwitch() {
-  const wrap = document.createElement('label');
-  wrap.className = 'language-switch';
-  wrap.setAttribute('data-no-i18n', 'true');
-  wrap.title = t('language.label');
-  wrap.innerHTML = `
-    <svg class="language-switch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9"></circle>
-      <path d="M3 12h18M12 3c2.6 2.5 4 5.5 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.5-4-9s1.4-6.5 4-9Z"></path>
-    </svg>
-    <span class="language-switch-label"></span>
-    <select id="languageSelect" aria-label="Language / 语言"></select>`;
-  const label = wrap.querySelector('.language-switch-label');
-  label.textContent = t('language.label');
-  const select = wrap.querySelector('select');
-  const options = [
-    ['zh-CN', '简体中文'],
-    ['en', 'English']
-  ];
-  options.forEach(([value, text]) => {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = text;
-    select.appendChild(option);
+function translateString(value) {
+  if (currentLanguage !== 'en' || typeof value !== 'string' || !HAS_CJK.test(value)) return value;
+  const leading = (value.match(/^\s*/) || [''])[0];
+  const trailing = (value.match(/\s*$/) || [''])[0];
+  const core = value.trim().replace(/\s+/g, ' ');
+  if (!core) return value;
+  let output = EN_TEXT[core];
+  if (output === undefined) {
+    output = core
+      .replace(/（红方）/g, ' (Red)')
+      .replace(/（蓝方）/g, ' (Blue)');
+    for (const [pattern, replacement] of EN_PATTERNS) {
+      if (pattern.test(output)) {
+        output = output.replace(pattern, replacement);
+        break;
+      }
+    }
+    if (HAS_CJK.test(output)) {
+      output = output
+        .replace(/ 可点击「再来一局」。/g, ' Click Rematch to play again.')
+        .replace(/选择投降，/g, ' resigned. ')
+        .replace(/思考时间用完，/g, ' ran out of time. ')
+        .replace(/两枚棋子都无路可走，/g, ' has no legal move. ')
+        .replace(/赢得对局。/g, 'wins.')
+        .replace(/可点击「再来一局」。/g, 'Click Rematch to play again.')
+        .replace(/红方/g, 'Red')
+        .replace(/蓝方/g, 'Blue');
+    }
+  }
+  return output === core ? value : `${leading}${output}${trailing}`;
+}
+
+function translateTextNode(node) {
+  if (!node || node.nodeType !== Node.TEXT_NODE) return;
+  const parent = node.parentElement;
+  if (parent && parent.closest(SKIP_SELECTOR)) return;
+  const next = translateString(node.nodeValue);
+  if (next !== node.nodeValue) node.nodeValue = next;
+}
+
+function translateAttributes(element) {
+  if (!element || element.nodeType !== Node.ELEMENT_NODE || element.closest(SKIP_SELECTOR)) return;
+  for (const name of ATTR_NAMES) {
+    const value = element.getAttribute(name);
+    if (!value) continue;
+    const next = translateString(value);
+    if (next !== value) element.setAttribute(name, next);
+  }
+}
+
+function translateTree(root) {
+  if (!root) return;
+  if (root.nodeType === Node.TEXT_NODE) {
+    translateTextNode(root);
+    return;
+  }
+  if (root.nodeType !== Node.ELEMENT_NODE && root.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
+  if (root.nodeType === Node.ELEMENT_NODE && root.closest(SKIP_SELECTOR)) return;
+  if (root.nodeType === Node.ELEMENT_NODE) translateAttributes(root);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    translateTextNode(node);
+    node = walker.nextNode();
+  }
+  if (root.nodeType === Node.ELEMENT_NODE) {
+    root.querySelectorAll('*').forEach(translateAttributes);
+  }
+}
+
+function enableDynamicTranslation() {
+  if (currentLanguage !== 'en' || !document.body) return;
+  translateTree(document.body);
+  let busy = false;
+  const observer = new MutationObserver(mutations => {
+    if (busy) return;
+    busy = true;
+    observer.disconnect();
+    try {
+      for (const mutation of mutations) {
+        if (mutation.type === 'childList') {
+          mutation.addedNodes.forEach(translateTree);
+        } else if (mutation.type === 'characterData') {
+          translateTextNode(mutation.target);
+        } else if (mutation.type === 'attributes') {
+          translateAttributes(mutation.target);
+        }
+      }
+    } finally {
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ATTR_NAMES
+      });
+      busy = false;
+    }
   });
-  select.value = currentLanguage;
-  select.addEventListener('change', () => {
-    try { window.localStorage.setItem(STORAGE_KEY, select.value === 'en' ? 'en' : 'zh-CN'); } catch (_) { /* ignore */ }
-    window.location.reload();
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ATTR_NAMES
+  });
+}
+
+function buildLanguageSwitch() {
+  const wrap = document.createElement('div');
+  wrap.className = 'language-menu';
+  wrap.id = 'languageMenu';
+  wrap.setAttribute('data-no-i18n', 'true');
+  wrap.innerHTML = `
+    <button class="language-trigger" id="languageTrigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+      <svg class="language-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M3 12h18M12 3c2.6 2.5 4 5.5 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.5-4-9s1.4-6.5 4-9Z"></path>
+      </svg>
+      <span class="language-current"></span>
+      <svg class="language-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="language-options" id="languageOptions" role="listbox" hidden>
+      <p class="language-options-title"></p>
+      <button class="language-option" type="button" role="option" data-lang="zh-CN">
+        <span class="language-option-code">中</span><span class="language-option-name">简体中文</span><span class="language-check" aria-hidden="true">✓</span>
+      </button>
+      <button class="language-option" type="button" role="option" data-lang="en">
+        <span class="language-option-code">EN</span><span class="language-option-name">English</span><span class="language-check" aria-hidden="true">✓</span>
+      </button>
+    </div>`;
+  const trigger = wrap.querySelector('.language-trigger');
+  const current = wrap.querySelector('.language-current');
+  const menu = wrap.querySelector('.language-options');
+  const currentText = currentLanguage === 'en' ? 'English' : '简体中文';
+  current.textContent = currentText;
+  trigger.setAttribute('aria-label', `${t('language.label')} — ${currentText}`);
+  wrap.querySelector('.language-options-title').textContent = t('language.label');
+  const options = Array.from(wrap.querySelectorAll('.language-option'));
+
+  const close = () => {
+    menu.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+  };
+  const open = () => {
+    menu.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+  };
+  options.forEach(option => {
+    const selected = option.dataset.lang === currentLanguage;
+    option.classList.toggle('is-selected', selected);
+    option.setAttribute('aria-selected', String(selected));
+    option.addEventListener('click', () => {
+      const next = option.dataset.lang === 'en' ? 'en' : 'zh-CN';
+      if (next === currentLanguage) {
+        close();
+        return;
+      }
+      try { window.localStorage.setItem(STORAGE_KEY, next); } catch (_) { /* ignore */ }
+      window.location.reload();
+    });
+  });
+  trigger.addEventListener('click', event => {
+    event.stopPropagation();
+    if (menu.hidden) open();
+    else close();
+  });
+  document.addEventListener('click', event => {
+    if (!wrap.contains(event.target)) close();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !menu.hidden) {
+      close();
+      trigger.focus();
+    }
   });
   return wrap;
 }
 
 function injectLanguageSwitch() {
-  if (document.querySelector('.language-switch')) return;
+  if (document.querySelector('.language-menu')) return;
   const switcher = buildLanguageSwitch();
   const headActions = document.querySelector('.topbar .head-actions');
   if (headActions) {
@@ -130,10 +281,11 @@ function injectLanguageSwitch() {
     rightCluster.appendChild(userChip);
     return;
   }
-  switcher.classList.add('language-switch--fixed');
+  switcher.classList.add('language-menu--fixed');
   document.body.appendChild(switcher);
 }
 
 document.documentElement.lang = currentLanguage === 'en' ? 'en' : 'zh-CN';
 applyStaticTranslations();
 injectLanguageSwitch();
+enableDynamicTranslation();

@@ -1,9 +1,9 @@
 import {
   requireAuth, refreshAccount, getAccount, clearAccountOnly, clearAccountStorage,
   loginUrl, logoutAccount, apiRequest
-} from './api.js?v=6';
-import { $, initShell, initDialogClose, showToast } from './ui.js?v=6';
-import { getActiveRoom, readRoomCredential } from './session.js?v=6';
+} from './api.js?v=8';
+import { $, initShell, initDialogClose, showToast } from './ui.js?v=8';
+import { getActiveRoom, readRoomCredential } from './session.js?v=8';
 
 function render() {
   const user = getAccount() && getAccount().user;

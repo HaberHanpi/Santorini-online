@@ -1,5 +1,5 @@
-import { requireAuth, getAccount, apiRequest } from './api.js?v=6';
-import { $, escapeHtml, initShell, showToast } from './ui.js?v=6';
+import { requireAuth, getAccount, apiRequest } from './api.js?v=8';
+import { $, escapeHtml, initShell, showToast } from './ui.js?v=8';
 
 const listEl = $('#leaderboardList');
 const emptyEl = $('#leaderboardEmpty');
