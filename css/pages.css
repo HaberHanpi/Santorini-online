@@ -142,6 +142,11 @@
   font-weight: 600;
   line-height: 1.55;
 }
+.auth-error.is-notice {
+  border-color: rgba(27, 140, 174, .22);
+  background: rgba(27, 140, 174, .09);
+  color: #1b5f7c;
+}
 .auth-foot { margin: 16px 0 0; text-align: center; color: #7b8c99; font-size: 11px; line-height: 1.65; }
 
 /* ── 主菜单 ─────────────────────────────────────────────── */
@@ -236,6 +241,38 @@
 .profile-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
 .btn-danger { color: #9c3326; background: rgba(218, 76, 61, .11); box-shadow: inset 0 0 0 1px rgba(185, 63, 50, .16); }
 .btn-danger:hover { background: rgba(218, 76, 61, .17); }
+.account-danger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(15, 45, 64, .1);
+}
+.account-danger > div { min-width: 0; flex: 1; }
+.account-danger strong { display: block; color: #8f3428; font-size: 13px; font-weight: 800; }
+.account-danger span { display: block; margin-top: 3px; color: #748692; font-size: 11.5px; line-height: 1.6; }
+.account-delete-dialog .delete-warning {
+  margin: 0 0 16px;
+  padding: 12px 13px;
+  border: 1px solid rgba(185, 63, 50, .18);
+  border-radius: 13px;
+  background: rgba(218, 76, 61, .075);
+  color: #6f3a32;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.account-delete-dialog .delete-warning b { color: #a42f22; }
+.account-delete-dialog .auth-input { width: 100%; }
+.account-delete-dialog .lobby-error { margin: 11px 0 0; }
+.account-delete-dialog .modal-foot .btn-danger {
+  color: #fff;
+  background: linear-gradient(145deg, #e25142 0%, #b4372b 100%);
+  box-shadow: 0 9px 20px rgba(157, 48, 36, .24), inset 0 1px 0 rgba(255, 255, 255, .2);
+}
+.account-delete-dialog .modal-foot .btn-danger:hover { box-shadow: 0 12px 24px rgba(157, 48, 36, .32), inset 0 1px 0 rgba(255, 255, 255, .25); }
 .btn-soft { color: #0a4f6a; background: rgba(15, 100, 130, .1); box-shadow: inset 0 0 0 1px rgba(15, 100, 130, .12); }
 .btn-soft:hover { background: rgba(15, 100, 130, .16); }
 

@@ -1,7 +1,8 @@
 import {
-  requireAuth, refreshAccount, getAccount, clearAccountOnly, loginUrl, logoutAccount
+  requireAuth, refreshAccount, getAccount, clearAccountOnly, clearAccountStorage,
+  loginUrl, logoutAccount, apiRequest
 } from './api.js';
-import { $, initShell, showToast } from './ui.js';
+import { $, initShell, initDialogClose, showToast } from './ui.js';
 import { getActiveRoom, readRoomCredential } from './session.js';
 
 function render() {
@@ -34,6 +35,78 @@ function render() {
   if (!account) return;
   initShell();
   render();
+  initDialogClose();
+
+  const deleteDialog = $('#deleteAccountDialog');
+  const deletePassword = $('#deleteAccountPassword');
+  const deleteError = $('#deleteAccountError');
+  const deleteConfirmBtn = $('#deleteAccountConfirm');
+  const deleteOpenBtn = $('#profileDeleteBtn');
+  let deleteBusy = false;
+
+  function showDeleteError(message) {
+    deleteError.textContent = message || '';
+    deleteError.hidden = !message;
+  }
+
+  function resetDeleteDialog() {
+    deleteBusy = false;
+    deletePassword.value = '';
+    deletePassword.disabled = false;
+    deleteConfirmBtn.disabled = false;
+    deleteConfirmBtn.textContent = '确认注销';
+    showDeleteError('');
+  }
+
+  async function confirmDeleteAccount() {
+    if (deleteBusy) return;
+    const password = deletePassword.value;
+    if (!password) {
+      showDeleteError('请输入当前密码。');
+      deletePassword.focus();
+      return;
+    }
+    deleteBusy = true;
+    showDeleteError('');
+    deletePassword.disabled = true;
+    deleteConfirmBtn.disabled = true;
+    deleteConfirmBtn.textContent = '正在注销…';
+    try {
+      await apiRequest('/api/account/delete', { method: 'POST', body: { password } });
+      clearAccountStorage();
+      window.location.replace('index.html?notice=' + encodeURIComponent('账号已注销。'));
+    } catch (error) {
+      if (error.status === 401) {
+        clearAccountOnly();
+        window.location.replace(loginUrl('profile.html', '登录状态已失效，请重新登录。'));
+        return;
+      }
+      deleteBusy = false;
+      deletePassword.disabled = false;
+      deleteConfirmBtn.disabled = false;
+      deleteConfirmBtn.textContent = '确认注销';
+      deletePassword.focus();
+      showDeleteError(error.message || '注销失败，请稍后重试。');
+    }
+  }
+
+  deleteOpenBtn.addEventListener('click', () => {
+    resetDeleteDialog();
+    if (typeof deleteDialog.showModal === 'function') deleteDialog.showModal();
+    else deleteDialog.setAttribute('open', '');
+    window.requestAnimationFrame(() => deletePassword.focus({ preventScroll: true }));
+  });
+  deleteConfirmBtn.addEventListener('click', confirmDeleteAccount);
+  deletePassword.addEventListener('input', () => {
+    if (!deleteError.hidden) showDeleteError('');
+  });
+  deletePassword.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      confirmDeleteAccount();
+    }
+  });
+  deleteDialog.addEventListener('close', resetDeleteDialog);
 
   try {
     await refreshAccount();

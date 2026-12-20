@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#083b57">
 <title>圣托里尼 · 我的</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230d6684'/%3E%3Cpath d='M14 46h36M19 42V30a13 13 0 0 1 26 0v12' fill='%23fffdf7' stroke='%23fffdf7' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='13' r='3' fill='%23f3cb77'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=2">
-<link rel="stylesheet" href="css/pages.css?v=2">
-<link rel="stylesheet" href="css/responsive.css?v=2">
+<link rel="stylesheet" href="css/base.css?v=3">
+<link rel="stylesheet" href="css/pages.css?v=3">
+<link rel="stylesheet" href="css/responsive.css?v=3">
 </head>
 <body>
 <div class="app page-app">
@@ -71,13 +71,45 @@
       </div>
 
       <div class="profile-actions">
-        <button class="btn btn-danger" id="profileLogoutBtn" type="button">退出登录</button>
+        <button class="btn btn-ghost" id="profileLogoutBtn" type="button">退出登录</button>
         <a class="btn btn-soft" href="menu.html">返回主菜单</a>
+      </div>
+
+      <div class="account-danger">
+        <div>
+          <strong>注销账号</strong>
+          <span>永久删除用户名、Elo 评分、对局统计和排行榜记录。</span>
+        </div>
+        <button class="btn btn-danger" id="profileDeleteBtn" type="button">注销账号</button>
       </div>
     </section>
   </main>
 </div>
+
+<dialog class="modal modal-small account-delete-dialog" id="deleteAccountDialog" aria-labelledby="deleteAccountTitle">
+  <div class="modal-head">
+    <div>
+      <p class="eyebrow">DELETE ACCOUNT · 危险操作</p>
+      <h2 id="deleteAccountTitle">注销账号</h2>
+    </div>
+    <button class="icon-close" type="button" data-close="deleteAccountDialog" aria-label="关闭注销账号窗口">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <p class="delete-warning">注销后会<b>永久删除</b>这个账号的用户名、Elo 评分、对局统计和排行榜记录，请确认后再继续。正在进行的联机房间会关闭，其他窗口的登录也会失效。</p>
+    <label class="auth-label" for="deleteAccountPassword">输入当前密码确认</label>
+    <input class="auth-input" id="deleteAccountPassword" type="password" maxlength="72" autocomplete="current-password" placeholder="当前密码">
+    <p class="lobby-error" id="deleteAccountError" role="alert" hidden></p>
+    <p class="auth-hint">注销前会再次验证当前密码，请确认这是本人的账号操作。</p>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-ghost" type="button" data-close="deleteAccountDialog">取消</button>
+    <button class="btn btn-danger" id="deleteAccountConfirm" type="button">确认注销</button>
+  </div>
+</dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="js/profile.js?v=2"></script>
+<script type="module" src="js/profile.js?v=3"></script>
 </body>
 </html>

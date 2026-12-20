@@ -1,5 +1,5 @@
 import {
-  requireAuth, getAccount, updateAccountUser, clearAccountOnly, loginUrl
+  requireAuth, getAccount, updateAccountUser, clearAccountOnly, clearAccountStorage, loginUrl
 } from './api.js';
 import { $, escapeHtml, showToast, initDialogClose } from './ui.js';
 import {
@@ -518,6 +518,14 @@ function runGame({ roomParam, credential, account }) {
 
     if (data.type === 'auth_failed') {
       handleAuthFailure(data.message);
+      return;
+    }
+
+    if (data.type === 'account_deleted') {
+      online.leaving = true;
+      closeRoomSocket();
+      clearAccountStorage();
+      window.location.replace('index.html?notice=' + encodeURIComponent(data.message || '账号已注销。'));
       return;
     }
 

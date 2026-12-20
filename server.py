@@ -300,6 +300,27 @@ def revoke_session(token: object) -> None:
         conn.execute(sql_query("DELETE FROM sessions WHERE token_hash = ?"), (token_digest(token),))
 
 
+def delete_account(user_id: int, password: object) -> tuple[int, dict]:
+    """验证当前密码后永久删除账号及其全部会话。"""
+    if not isinstance(password, str) or not password:
+        raise ApiError(400, "请输入当前密码。")
+    if len(password) > 72:
+        raise ApiError(403, "密码不正确，注销已取消。")
+    with db_session() as conn:
+        row = conn.execute(sql_query("SELECT * FROM users WHERE id = ?"), (user_id,)).fetchone()
+        if row is None:
+            raise ApiError(404, "账号不存在或已经注销。")
+        if not verify_password(password, row["salt"], row["password_hash"]):
+            raise ApiError(403, "密码不正确，注销已取消。")
+        conn.execute(sql_query("DELETE FROM sessions WHERE user_id = ?"), (user_id,))
+        conn.execute(sql_query("DELETE FROM users WHERE id = ?"), (user_id,))
+    try:
+        evict_account_connections(user_id)
+    except Exception:  # noqa: BLE001 - 账号已从数据库删除，内存连接清理失败记录日志即可
+        logger.exception("清理已注销账号的连接失败")
+    return 200, {"ok": True}
+
+
 def fetch_leaderboard() -> list[dict]:
     with db_session() as conn:
         rows = conn.execute(sql_query("""
@@ -783,6 +804,53 @@ def safe_send(ws: "GameSocket | None", payload: dict) -> bool:
         return True
     except (tornado.websocket.WebSocketClosedError, RuntimeError):
         return False
+
+
+def evict_account_connections(user_id: int) -> None:
+    """账号注销后清理该账号的排队项和房间，并通知同一房间的对手。"""
+    queue_removed = False
+    for entry in list(MATCH_QUEUE):
+        if entry["user"]["id"] != user_id:
+            continue
+        MATCH_QUEUE.remove(entry)
+        queue_removed = True
+        ws = entry["ws"]
+        safe_send(ws, {"type": "account_deleted", "message": "账号已注销。"})
+        try:
+            ws.close(code=4003, reason="Account deleted")
+        except Exception:  # noqa: BLE001
+            pass
+    if queue_removed:
+        broadcast_queue_status()
+
+    for code, room in list(ROOMS.items()):
+        seats = room.seats
+        if not any(seat is not None and seat.get("user_id") == user_id for seat in seats):
+            continue
+        ROOMS.pop(code, None)
+        for seat in seats:
+            if seat is None:
+                continue
+            ws = seat.get("ws")
+            if ws is None:
+                continue
+            is_deleted_account = seat.get("user_id") == user_id
+            if is_deleted_account:
+                safe_send(ws, {"type": "account_deleted", "message": "账号已注销。"})
+            else:
+                safe_send(ws, {"type": "room_closed", "message": "对手已注销账号，房间已关闭。"})
+            # 先解除房间绑定，避免随后的 on_close 再次操作已删除的房间或重复广播。
+            if getattr(ws, "room_code", None) == code:
+                ws.room_code = None
+                ws.seat = None
+                ws.token = None
+                ws.account = None
+            if is_deleted_account:
+                try:
+                    ws.close(code=4003, reason="Account deleted")
+                except Exception:  # noqa: BLE001
+                    pass
+            seat["ws"] = None
 
 
 def presence_payload(room: Room) -> dict:
@@ -1304,6 +1372,16 @@ class LogoutHandler(ApiHandler):
         self.execute_api(action)
 
 
+class DeleteAccountHandler(ApiHandler):
+    def post(self) -> None:
+        def action():
+            enforce_auth_rate(self.request.remote_ip)
+            user = self.require_user()
+            data = self.read_json()
+            return delete_account(user["id"], data.get("password"))
+        self.execute_api(action)
+
+
 class MeHandler(ApiHandler):
     def get(self) -> None:
         def action():
@@ -1338,6 +1416,7 @@ def make_app() -> tornado.web.Application:
             (r"/api/register", RegisterHandler),
             (r"/api/login", LoginHandler),
             (r"/api/logout", LogoutHandler),
+            (r"/api/account/delete", DeleteAccountHandler),
             (r"/api/me", MeHandler),
             (r"/api/leaderboard", LeaderboardHandler),
         ],

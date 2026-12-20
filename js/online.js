@@ -1,4 +1,4 @@
-import { requireAuth, getAccount, clearAccountOnly, loginUrl } from './api.js';
+import { requireAuth, getAccount, clearAccountOnly, clearAccountStorage, loginUrl } from './api.js';
 import { $, initShell, showToast } from './ui.js';
 import {
   sanitizeRoomCode, saveRoomCredential, readRoomCredential,
@@ -185,6 +185,13 @@ function handleMessage(event) {
     clearAccountOnly();
     const next = 'online.html' + window.location.search;
     window.location.replace(loginUrl(next, data.message || '登录状态已失效，请重新登录。'));
+    return;
+  }
+
+  if (data.type === 'account_deleted') {
+    resetToIdle();
+    clearAccountStorage();
+    window.location.replace('index.html?notice=' + encodeURIComponent(data.message || '账号已注销。'));
     return;
   }
   // pong 等其它消息忽略。

@@ -24,9 +24,14 @@ function destination() {
   return 'menu.html';
 }
 
-function showError(message) {
+function showMessage(message, isNotice = false) {
   errorEl.textContent = message || '';
   errorEl.hidden = !message;
+  errorEl.classList.toggle('is-notice', Boolean(message && isNotice));
+}
+
+function showError(message) {
+  showMessage(message, false);
 }
 
 function setMode(nextMode) {
@@ -99,8 +104,8 @@ async function handleSubmit(event) {
 
 async function init() {
   const notice = params.get('notice');
-  if (notice) showError(notice);
   setMode('login');
+  if (notice) showMessage(notice, true);
 
   const stored = getAccount();
   if (stored) {
