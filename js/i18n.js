@@ -1,4 +1,4 @@
-import { EN_TEXT, EN_PATTERNS } from './i18n-dict.js?v=8';
+import { EN_TEXT, EN_PATTERNS } from './i18n-dict.js?v=12';
 
 const STORAGE_KEY = 'santorini-lang-v1';
 const DEFAULT_LANG = 'zh-CN';
@@ -43,7 +43,42 @@ const TRANSLATIONS = {
   'queue.status': {
     'zh-CN': '{mode} · 已等待 {time} · 等待 {count} 人',
     en: '{mode} · Waiting {time} · {count} in queue'
-  }
+  },
+
+  'title.discussions': { 'zh-CN': '圣托里尼 · 讨论区', en: 'Santorini · Discussions' },
+  'title.discussion': { 'zh-CN': '圣托里尼 · 讨论', en: 'Santorini · Discussion' },
+  'eyebrow.discussions': { 'zh-CN': '讨论区', en: 'DISCUSSION' },
+  'leaderboard.you': { 'zh-CN': '（你）', en: ' (You)' },
+  'leaderboard.record': { 'zh-CN': '{wins}胜 {losses}负', en: '{wins}W {losses}L' },
+  'discussion.category.all': { 'zh-CN': '全部讨论', en: 'All Discussions' },
+  'discussion.category.general': { 'zh-CN': '综合讨论', en: 'General Discussion' },
+  'discussion.category.rules': { 'zh-CN': '规则答疑', en: 'Rules & Help' },
+  'discussion.category.strategy': { 'zh-CN': '策略研究', en: 'Strategy' },
+  'discussion.category.review': { 'zh-CN': '对局复盘', en: 'Game Reviews' },
+  'discussion.category.feedback': { 'zh-CN': '站点反馈', en: 'Site Feedback' },
+  'discussion.replies': { 'zh-CN': '回复', en: 'replies' },
+  'discussion.replyOne': { 'zh-CN': '回复', en: 'reply' },
+  'discussion.replyCount': { 'zh-CN': '{count} 条回复', en: '{count} replies' },
+  'discussion.replyCountOne': { 'zh-CN': '{count} 条回复', en: '{count} reply' },
+  'discussion.total': { 'zh-CN': '共 {count} 篇讨论', en: '{count} discussions' },
+  'discussion.totalOne': { 'zh-CN': '共 {count} 篇讨论', en: '{count} discussion' },
+  'discussion.pageInfo': { 'zh-CN': '第 {page} / {pages} 页', en: 'Page {page} of {pages}' },
+  'discussion.loading': { 'zh-CN': '正在加载讨论…', en: 'Loading discussions…' },
+  'discussion.loadError': { 'zh-CN': '讨论加载失败，请稍后重试。', en: 'Failed to load discussions. Please try again.' },
+  'discussion.empty': { 'zh-CN': '这里还没有讨论，来发起第一篇吧。', en: 'No discussions yet. Start the first one!' },
+  'discussion.invalidCategory': { 'zh-CN': '请选择正确的讨论分区。', en: 'Choose a valid board.' },
+  'discussion.titleRule': { 'zh-CN': '标题长度需为 4–80 个字符。', en: 'Title must be 4–80 characters.' },
+  'discussion.bodyRule': { 'zh-CN': '正文长度需为 10–5000 个字符。', en: 'Body must be 10–5000 characters.' },
+  'discussion.replyRule': { 'zh-CN': '回复长度需为 2–2000 个字符。', en: 'Reply must be 2–2000 characters.' },
+  'discussion.posting': { 'zh-CN': '发布中…', en: 'Posting…' },
+  'discussion.post': { 'zh-CN': '发布讨论', en: 'Post Discussion' },
+  'discussion.postSuccess': { 'zh-CN': '讨论已发布。', en: 'Discussion posted.' },
+  'discussion.postError': { 'zh-CN': '发布失败，请稍后重试。', en: 'Failed to post. Please try again.' },
+  'discussion.op': { 'zh-CN': '楼主', en: 'OP' },
+  'discussion.replySubmit': { 'zh-CN': '发表回复', en: 'Post Reply' },
+  'discussion.replying': { 'zh-CN': '回复中…', en: 'Posting…' },
+  'discussion.replySuccess': { 'zh-CN': '回复已发布。', en: 'Reply posted.' },
+  'discussion.replyError': { 'zh-CN': '回复失败，请稍后重试。', en: 'Failed to post the reply. Please try again.' }
 };
 
 function readLanguage() {

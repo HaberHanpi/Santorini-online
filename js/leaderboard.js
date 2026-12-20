@@ -1,5 +1,7 @@
-import { requireAuth, getAccount, apiRequest } from './api.js?v=8';
-import { $, escapeHtml, initShell, showToast } from './ui.js?v=8';
+import { requireAuth, getAccount, apiRequest } from './api.js?v=12';
+import { $, escapeHtml, initShell, showToast } from './ui.js?v=12';
+import { getPlayerRank, formatRating } from './ranks.js?v=12';
+import { t, format } from './i18n.js?v=12';
 
 const listEl = $('#leaderboardList');
 const emptyEl = $('#leaderboardEmpty');
@@ -27,12 +29,17 @@ async function loadLeaderboard() {
       const rank = Number(player.rank) || 0;
       const wins = Number(player.wins) || 0;
       const losses = Number(player.losses) || 0;
+      const games = Number(player.games) || 0;
       const rating = Number(player.rating) || 0;
+      const tier = getPlayerRank(rating, games);
       return `<li class="leaderboard-row${isMe ? ' is-me' : ''}${rank > 0 && rank <= 3 ? ' is-podium' : ''}">` +
         `<span class="leaderboard-rank">${rank || '—'}</span>` +
-        `<span class="leaderboard-player">${escapeHtml(name)}${isMe ? '（你）' : ''}</span>` +
-        `<span class="leaderboard-rating">${rating}</span>` +
-        `<span class="leaderboard-record">${wins}胜 ${losses}负</span>` +
+        `<span class="leaderboard-player">` +
+          `<span class="leaderboard-name">${escapeHtml(name)}${isMe ? escapeHtml(t('leaderboard.you')) : ''}</span>` +
+          `<span class="rank-badge rank-${tier.key}" style="--rank-color:${tier.color}" title="${escapeHtml(tier.name)}">${escapeHtml(tier.name)}</span>` +
+        `</span>` +
+        `<span class="leaderboard-rating">${escapeHtml(formatRating(rating, games))}</span>` +
+        `<span class="leaderboard-record">${escapeHtml(format('leaderboard.record', { wins, losses }))}</span>` +
         `</li>`;
     }).join('');
   } catch (error) {

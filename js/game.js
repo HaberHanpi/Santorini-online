@@ -1,17 +1,18 @@
 import {
   requireAuth, getAccount, updateAccountUser, clearAccountOnly, clearAccountStorage, loginUrl
-} from './api.js?v=8';
-import { $, escapeHtml, showToast, initDialogClose } from './ui.js?v=8';
-import { initPresence, refreshPresence } from './presence.js?v=8';
-import { t } from './i18n.js?v=8';
+} from './api.js?v=12';
+import { $, escapeHtml, showToast, initDialogClose } from './ui.js?v=12';
+import { initPresence, refreshPresence } from './presence.js?v=12';
+import { t } from './i18n.js?v=12';
+import { formatRating } from './ranks.js?v=12';
 import {
   sanitizeRoomCode, readRoomCredential, saveRoomCredential, clearRoomCredential,
   setActiveRoom, clearActiveRoom, inviteLinkFor, setFlash
-} from './session.js?v=8';
+} from './session.js?v=12';
 import {
   SIZE, ROMAN, CIRCLED, PLAYERS, inBounds, coordLabel, pieceIndex, pieceShort,
   buildOptionsFor, legalMovesFor, hasAnyLegalMove, makeInitialState, makeSnapshot
-} from './rules.js?v=8';
+} from './rules.js?v=12';
 
 const ICON_WORKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.2" r="3.6" fill="currentColor"/><path d="M5.2 21c.4-4.7 3-7.3 6.8-7.3s6.4 2.6 6.8 7.3H5.2Z" fill="currentColor"/></svg>';
 const ICON_CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 18.4h15.6M5 8l4.3 4L12 5l2.7 7L19 8l-1.4 8.4H6.4L5 8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
@@ -1209,8 +1210,8 @@ function runGame({ roomParam, credential, account }) {
 
     playerRatingRed.hidden = !isOnline;
     playerRatingBlue.hidden = !isOnline;
-    playerRatingRed.textContent = profiles[0] ? `${profiles[0].rating} 分` : '—';
-    playerRatingBlue.textContent = profiles[1] ? `${profiles[1].rating} 分` : '—';
+    playerRatingRed.textContent = profiles[0] ? `${formatRating(profiles[0].rating, profiles[0].games)} 分` : '—';
+    playerRatingBlue.textContent = profiles[1] ? `${formatRating(profiles[1].rating, profiles[1].games)} 分` : '—';
     playerRatingRed.title = 'Elo 评分';
     playerRatingBlue.title = 'Elo 评分';
 
@@ -1313,7 +1314,9 @@ function runGame({ roomParam, credential, account }) {
         const delta = change.delta;
         const cls = delta > 0 ? 'elo-up' : (delta < 0 ? 'elo-down' : '');
         const deltaText = delta > 0 ? `+${delta}` : String(delta).replace('-', '−');
-        return `<span class="${cls}">${escapeHtml(change.name)} ${deltaText} → ${change.rating}</span>`;
+        const resultPlayer = online.players[change.seat];
+        const shownRating = formatRating(change.rating, resultPlayer ? resultPlayer.games : 5);
+        return `<span class="${cls}">${escapeHtml(change.name)} ${deltaText} → ${escapeHtml(shownRating)}</span>`;
       }).join(' · ');
     } else {
       resultEloEl.hidden = true;

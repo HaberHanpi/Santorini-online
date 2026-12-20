@@ -1,7 +1,8 @@
-import './i18n.js?v=8';
-import { getAccount } from './api.js?v=8';
-import { consumeFlash } from './session.js?v=8';
-import { initPresence } from './presence.js?v=8';
+import './i18n.js?v=12';
+import { getAccount } from './api.js?v=12';
+import { consumeFlash } from './session.js?v=12';
+import { initPresence } from './presence.js?v=12';
+import { formatRating } from './ranks.js?v=12';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -30,7 +31,7 @@ export function applyHeaderAccount() {
   document.querySelectorAll('[data-user-initial]').forEach(el => { el.textContent = initial; });
   document.querySelectorAll('[data-user-name]').forEach(el => { el.textContent = user ? user.username : '未登录'; });
   document.querySelectorAll('[data-user-rating]').forEach(el => {
-    el.textContent = user ? `${user.rating} 分` : '';
+    el.textContent = user ? `${formatRating(user.rating, user.games)} 分` : '';
   });
   document.querySelectorAll('[data-user-chip]').forEach(el => {
     if (!el.getAttribute('aria-label') || el.getAttribute('aria-label') === '查看我的账号') {

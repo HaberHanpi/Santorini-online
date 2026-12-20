@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#083b57">
 <title data-i18n="title.profile">圣托里尼 · 我的</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230d6684'/%3E%3Cpath d='M14 46h36M19 42V30a13 13 0 0 1 26 0v12' fill='%23fffdf7' stroke='%23fffdf7' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='13' r='3' fill='%23f3cb77'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=8">
-<link rel="stylesheet" href="css/pages.css?v=8">
-<link rel="stylesheet" href="css/responsive.css?v=8">
+<link rel="stylesheet" href="css/base.css?v=12">
+<link rel="stylesheet" href="css/pages.css?v=12">
+<link rel="stylesheet" href="css/responsive.css?v=12">
 </head>
 <body>
 <div class="app page-app">
@@ -49,6 +49,7 @@
         <div class="profile-id">
           <strong id="profileName">玩家</strong>
           <span>圣托里尼玩家 · Elo 天梯</span>
+          <span class="rank-badge" id="profileRankBadge" title="段位">Expert</span>
         </div>
         <div class="profile-rating">
           <strong id="profileRating">1200</strong>
@@ -63,7 +64,7 @@
         <div class="profile-stat"><strong id="profileWinRate">—</strong><span>胜率</span></div>
       </div>
 
-      <p class="profile-note">新账号初始 1200 分，Elo 评分在完成的联机对局后更新。单机对局与未完成的对局不计分；同一局只结算一次，再来一局按最新评分重新计算。</p>
+      <p class="profile-note">新账号初始 1200 分，Elo 评分在完成的联机对局后更新。完成 5 场计分对局前等级分显示问号，段位为 Unrated；完成 5 场后自动定级。单机对局与未完成的对局不计分；同一局只结算一次，再来一局按最新评分重新计算。</p>
 
       <div class="resume-box" id="profileRoomBox" hidden>
         <div><strong>你有正在进行的联机房间</strong><span>房间号：<b id="profileRoomCode">------</b></span></div>
@@ -110,6 +111,6 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="js/profile.js?v=8"></script>
+<script type="module" src="js/profile.js?v=12"></script>
 </body>
 </html>

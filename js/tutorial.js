@@ -1,4 +1,4 @@
-import { t } from './i18n.js?v=8';
+import { t } from './i18n.js?v=12';
 
 const TUTORIAL_HTML = `
 <dialog class="modal tutorial-dialog" id="tutorialDialog" aria-labelledby="tutorialTitle">

@@ -1,4 +1,4 @@
-import { apiRequest, getAccount } from './api.js?v=8';
+import { apiRequest, getAccount } from './api.js?v=12';
 
 let started = false;
 let timer = null;

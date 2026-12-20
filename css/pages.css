@@ -179,6 +179,7 @@
 .home-card-icon svg { width: 27px; height: 27px; }
 .home-card--modes .home-card-icon { color: #0b5b78; background: linear-gradient(145deg, #e6f9f5, #c3eee5); }
 .home-card--leaderboard .home-card-icon { color: #8a5a12; background: linear-gradient(145deg, #fff3d8, #f3d79d); }
+.home-card--discussions .home-card-icon { color: #6447a0; background: linear-gradient(145deg, #f1ebff, #ddd0fa); }
 .home-card-copy { flex: 1; min-width: 0; }
 .home-card-copy strong { display: block; font-family: var(--font-display); font-size: 25px; font-weight: 700; line-height: 1.15; letter-spacing: .04em; color: var(--ink); }
 .home-card-copy small { display: block; margin-top: 4px; color: #667e8d; font-size: 12px; line-height: 1.6; }
@@ -598,3 +599,5 @@
   .lobby-mode-options { grid-template-columns: 1fr; }
   .lobby-mode-head h3 { font-size: 20px; }
 }
+
+.profile-id .rank-badge { display: inline-flex; margin-top: 7px; color: var(--rank-color); font-size: 10px; font-weight: 800; }

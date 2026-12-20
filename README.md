@@ -7,17 +7,29 @@
 ## 页面与流程
 
 - `index.html`：登录 / 注册页。进入游戏前需要登录，**单机模式同样需要登录**；已登录时会自动跳转。新用户注册成功后会先弹出新手教程，教程底部提供「详细内容前往知乎查看」链接，关闭教程后进入游戏。
-- `menu.html`：主菜单。三个入口对应：
+- `menu.html`：主菜单。四个入口对应：
   - **我的** → `profile.html`
   - **模式** → `modes.html`
   - **排行榜** → `leaderboard.html`
+  - **讨论区** → `discussions.html`
 - `profile.html`：查看用户名、Elo 评分、联机对局数、胜场、负场、胜率，退出登录。
 - `modes.html`：选择单机或联机。
 - `online.html`：联机大厅（快速匹配、创建房间、输入房间号加入、恢复当前房间）。
 - `game.html`：对局页。`game.html?mode=local` 为单机，`game.html?room=房间号` 为联机。
+- `discussions.html`：讨论区列表，支持分区、活跃/最新排序、分页和发起讨论弹窗。
+- `discussion.html?id=帖子编号`：帖子详情与回复区。
 - 未登录时访问任一内页会跳转到登录页，登录后自动回到原页面；刷新页面会重新校验登录状态。
 - 登录会话保存在 `localStorage`；房间重连令牌与当前房间号保存在 `sessionStorage`；单机棋局存档保存在当前标签页的 `sessionStorage`。
 - 对局中点击顶部「菜单」会返回 `menu.html`。单机棋局会自动保存，稍后从「模式 → 单机对战」可继续；联机对局中途返回主菜单会暂时断开实时连接，但房间和座位会保留，可在联机大厅点击「继续对局」。只有点击对局页的「退出房间」才会结束联机房间。
+
+## 讨论区
+
+- 参考洛谷讨论区的形式：左侧分区导航，右侧帖子列表，帖子详情页包含正文、作者、时间、回复楼层和回复编辑框。
+- 分区包括：综合讨论、规则答疑、策略研究、对局复盘、站点反馈。
+- 列表支持按「活跃」或「最新」排序、按分区筛选和分页；点击「发起讨论」弹出编辑器，填写分区、标题和正文后发布。
+- 登录玩家可以发帖和回复；发帖正文与回复按纯文本保存并转义展示，保留换行。
+- 讨论与回复保存在同一个账号数据库中（SQLite 或 PostgreSQL）；账号注销后，其发帖与回复保留并匿名显示为「已注销用户」。
+- 接口：`GET/POST /api/discussions`、`GET /api/discussions/<id>`、`POST /api/discussions/<id>/replies`。
 
 ## 新手教程
 
@@ -74,6 +86,25 @@
 - **计分范围**：双方都是已登录账号且对局正常结束（登上第三层，或对方两枚棋子都无路可走）时结算一次。未完成的对局（中途退出房间等）不计分；同一局只结算一次。
 - **再来一局**：属于新的一局，双方同意后交换红蓝座位，由原蓝方在新一局先手，并再次按最新评分结算。
 - **排行榜**：只列出至少完成过一局计分对局的账号，按评分从高到低排序；同分时依次比较总对局数、胜场数。
+- **段位系统**：段位区间参考 Chess.com 的评分档位（400 分一档，随后 200 分一档），段位名称与颜色体系参考 Codeforces，并在个人资料页和排行榜中显示：
+
+| 分数区间 | 段位 | 色系 |
+| --- | --- | --- |
+| 100–399 | Newbie | 灰色 |
+| 400–799 | Pupil | 绿色 |
+| 800–1199 | Specialist | 青色 |
+| 1200–1399 | Expert | 蓝色 |
+| 1400–1599 | Candidate Master | 紫色 |
+| 1600–1799 | Master | 橙色 |
+| 1800–1999 | International Master | 橙色 |
+| 2000–2199 | Grandmaster | 红色 |
+| 2200–2399 | International Grandmaster | 红色 |
+| 2400+ | Legendary Grandmaster | 红色 |
+
+段位由当前 rating 实时计算，随 Elo 升降而自动变化；新账号初始 1200 分对应 Expert。
+
+- **待定状态（Unrated）**：新账号在完成 5 场计入 rating 的联机对局前，等级分前显示 `?`，段位显示为 `Unrated`；完成第 5 场后问号消失，并按照当前 rating 结算对应段位。
+- 待定阶段的联机对局仍正常计入 games 与 Elo；单机对局和未完成的对局不计入这 5 场。
 - **注销账号**：登录后进入「我的」页面，点击「注销账号」，输入当前密码确认。成功后账号用户名、Elo 评分、对局统计、排行榜记录与全部登录会话会永久删除，该用户名可以被重新注册。若账号正在联机房间或匹配队列中，房间会关闭并通知对手；其他窗口的登录状态也会失效。该操作需要重新注册账号，请确认后再执行。
 - **账号状态**：登录会话保存在浏览器 `localStorage`，刷新或重开浏览器后仍保持登录；房间重连令牌保存在 `sessionStorage`，只对当前标签页生效，且服务端会校验账号与座位一致。
 - 同一浏览器多个标签页共享登录账号；在同一台电脑上测试双人联机时，请为第二位玩家使用另一个浏览器、无痕窗口或另一台设备。
@@ -118,7 +149,7 @@ Render 免费 Web Service 的文件系统是临时的：本地 SQLite 的改动�
 
 Zeabur 已公告将于 2026-12-31 停止运营。Hugging Face 对国内部分网络的注册请求会返回 418（被区域或反机器人策略拦截），因此国内用户可以使用魔搭创空间（ModelScope Studio）的 Docker 创空间：平台在国内可直接访问，创建和使用无需信用卡，只要求绑定阿里云账号并完成实名认证。数据可以使用创空间自带的 `/mnt/workspace` 持久卷保存 SQLite，也可以接入 Neon 免费 PostgreSQL。
 
-1. 项目根目录已经提供适用于魔搭的 `Dockerfile`：Python 3.10、监听 0.0.0.0:7860，并复制所有页面、`css/` 和 `js/`。每次修改代码后，把完整项目上传到 GitHub 仓库保存版本：`index.html`、`menu.html`、`profile.html`、`modes.html`、`online.html`、`leaderboard.html`、`game.html`、`css/`、`js/`、`server.py`、`requirements.txt`、`Dockerfile`。
+1. 项目根目录已经提供适用于魔搭的 `Dockerfile`：Python 3.10、监听 0.0.0.0:7860，并复制所有页面、`css/` 和 `js/`。每次修改代码后，把完整项目上传到 GitHub 仓库保存版本：`index.html`、`menu.html`、`profile.html`、`modes.html`、`online.html`、`leaderboard.html`、`game.html`、`discussions.html`、`discussion.html`、`css/`、`js/`、`server.py`、`requirements.txt`、`Dockerfile`。
 2. 打开 <https://modelscope.cn/studios/create>，登录魔搭账号；按页面提示绑定阿里云账号并完成实名认证。
 3. 创建创空间时 SDK 选择 **Docker**，可见性选择 **公开**，名称可填 `santorini-online`。
 4. 进入创空间的 **空间文件**，点击 **添加文件 → 上传文件**，上传 `Dockerfile`、`server.py`、`requirements.txt`、7 个 HTML 页面，以及 `css`、`js` 两个文件夹，提交到 `master` 分支。创空间自带的 `README.md` 保留即可，项目的 GitHub 版 `README.md` 不用上传到这里。
@@ -178,6 +209,11 @@ Zeabur 已公告将于 2026-12-31 停止运营。Hugging Face 对国内部分网
 | `profile.html` | 个人资料与退出登录 |
 | `modes.html` | 单机 / 联机模式选择 |
 | `online.html` | 联机大厅：快速匹配、创建房间、加入房间 |
+| `discussions.html` | 讨论区列表、分区筛选、排序、分页与发帖弹窗 |
+| `discussion.html` | 帖子详情与回复 |
+| `css/discussions.css` | 讨论区页面与表单样式 |
+| `js/discussions.js` | 讨论区列表与发帖逻辑 |
+| `js/discussion.js` | 帖子详情与回复逻辑 |
 | `leaderboard.html` | Elo 排行榜页面 |
 | `game.html` | 对局页面，支持单机与联机 |
 | `css/base.css` | 设计变量、重置、顶部栏、账号表单、弹窗、提示等通用样式 |
@@ -190,6 +226,7 @@ Zeabur 已公告将于 2026-12-31 停止运营。Hugging Face 对国内部分网
 | `js/ui.js` | 顶部账号信息、Toast、弹窗关闭等界面工具 |
 | `js/rules.js` | 圣托里尼规则、初始布局与状态快照 |
 | `js/auth.js` | 登录 / 注册页逻辑，注册成功后触发新手教程 |
+| `js/ranks.js` | 段位区间、Codeforces 风格名称与颜色计算 |
 | `js/i18n.js` | 右上角自定义语言菜单、界面语言切换与动态文案翻译 |
 | `js/i18n-dict.js` | 中英文界面词典与动态文案格式规则 |
 | `js/tutorial.js` | 新手教程弹窗的注入、打开与关闭控制 |

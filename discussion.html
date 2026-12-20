@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title data-i18n="title.discussion">圣托里尼 · 讨论</title>
+  <link rel="stylesheet" href="css/base.css?v=12">
+  <link rel="stylesheet" href="css/pages.css?v=12">
+  <link rel="stylesheet" href="css/discussions.css?v=12">
+  <link rel="stylesheet" href="css/responsive.css?v=12">
+</head>
+<body>
+<div class="app page-app">
+  <header class="topbar page-topbar">
+    <a class="brand brand-link" href="menu.html" aria-label="返回主菜单">
+      <svg class="brand-mark" viewBox="0 0 56 56" aria-hidden="true">
+        <defs>
+          <linearGradient id="brandBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#43b7d5"/>
+            <stop offset="1" stop-color="#084967"/>
+          </linearGradient>
+        </defs>
+        <rect width="56" height="56" rx="17" fill="url(#brandBg)"/>
+        <path d="M8 43h40" stroke="#f5d48c" stroke-width="2" stroke-linecap="round" opacity=".92"/>
+        <path d="M16 36V25.5C16 20.3 20.3 16 25.5 16h5C35.7 16 40 20.3 40 25.5V36" fill="#fffdf7"/>
+        <path d="M22 36V25.5c0-2.2 1.8-4 4-4h4c2.2 0 4 1.8 4 4V36" fill="#e7f6fa"/>
+        <path d="M28 16v-5" stroke="#fffdf7" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="28" cy="10" r="2.2" fill="#f3cb77"/>
+        <path d="M12 36h32" stroke="#fffdf7" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
+      <div class="brand-copy">
+        <p class="kicker" data-i18n="brand.kicker">AEGEAN DUEL · 双人对弈</p>
+        <h1 data-i18n="brand.name">圣托里尼</h1>
+        <p class="brand-sub" data-i18n="brand.sub">五路棋盘 · 建塔登顶</p>
+      </div>
+    </a>
+    <a class="user-chip" href="profile.html" data-user-chip aria-label="查看我的账号">
+      <span class="user-chip-avatar" data-user-initial>玩</span>
+      <span class="user-chip-copy">
+        <strong data-user-name>玩家</strong>
+        <small data-user-rating>1200 分</small>
+      </span>
+    </a>
+  </header>
+
+  <main class="page-main">
+    <a class="back-link" href="discussions.html">← 返回讨论区</a>
+    <p class="discussion-error" id="discussionLoadError" role="alert" hidden></p>
+    <div class="discussion-loading" id="discussionLoading">正在加载讨论…</div>
+
+    <div id="discussionContent" hidden>
+      <article class="panel discussion-thread-card" aria-label="讨论正文">
+        <div class="discussion-thread-head">
+          <span class="discussion-category" id="threadCategory" data-category="general">综合讨论</span>
+        </div>
+        <h1 class="discussion-thread-title" id="threadTitle"></h1>
+        <div class="discussion-thread-meta">
+          <span class="discussion-mini-avatar" id="threadAvatar" aria-hidden="true">?</span>
+          <span class="discussion-reply-author" id="threadAuthor"></span>
+          <span>·</span>
+          <span id="threadTime"></span>
+          <span>·</span>
+          <span id="threadReplyMeta"></span>
+        </div>
+        <div class="discussion-thread-body" id="threadBody"></div>
+      </article>
+
+      <section class="panel discussion-thread-card" aria-label="讨论回复">
+        <h2 class="discussion-reply-heading">
+          <span>全部回复</span>
+          <small id="replyCountText"></small>
+        </h2>
+        <div class="discussion-reply-list" id="replyList"></div>
+        <div class="discussion-empty" id="replyEmpty" hidden>还没有回复，来说两句吧。</div>
+      </section>
+
+      <section class="panel discussion-reply-form-card" aria-label="发表回复">
+        <h3>发表回复</h3>
+        <form id="replyForm" novalidate>
+          <textarea class="discussion-textarea" id="replyBody" name="body" maxlength="2000" placeholder="写下你的回复……"></textarea>
+          <p class="discussion-form-error" id="replyError" role="alert" hidden></p>
+          <div class="discussion-reply-actions">
+            <button class="btn btn-primary" id="replySubmitBtn" type="submit">发表回复</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/discussion.js?v=12"></script>
+</body>
+</html>

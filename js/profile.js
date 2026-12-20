@@ -1,9 +1,10 @@
 import {
   requireAuth, refreshAccount, getAccount, clearAccountOnly, clearAccountStorage,
   loginUrl, logoutAccount, apiRequest
-} from './api.js?v=8';
-import { $, initShell, initDialogClose, showToast } from './ui.js?v=8';
-import { getActiveRoom, readRoomCredential } from './session.js?v=8';
+} from './api.js?v=12';
+import { $, initShell, initDialogClose, showToast } from './ui.js?v=12';
+import { getActiveRoom, readRoomCredential } from './session.js?v=12';
+import { applyRankBadge, formatRating, getPlayerRank, nextRank } from './ranks.js?v=12';
 
 function render() {
   const user = getAccount() && getAccount().user;
@@ -11,7 +12,14 @@ function render() {
   const initial = (Array.from(user.username.trim())[0] || '玩').toUpperCase();
   $('#profileAvatar').textContent = initial;
   $('#profileName').textContent = user.username;
-  $('#profileRating').textContent = String(user.rating);
+  $('#profileRating').textContent = formatRating(user.rating, user.games);
+  const rankBadge = $('#profileRankBadge');
+  const rank = getPlayerRank(user.rating, user.games);
+  applyRankBadge(rankBadge, user.rating, user.games);
+  if (rankBadge && rank.key !== 'unrated') {
+    const upcoming = nextRank(user.rating);
+    rankBadge.title = `${rank.name}${upcoming ? ` · ${upcoming.name} at ${upcoming.min}` : ''}`;
+  }
   $('#profileGames').textContent = String(user.games);
   $('#profileWins').textContent = String(user.wins);
   $('#profileLosses').textContent = String(user.losses);

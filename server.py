@@ -80,6 +80,11 @@ MODE_CONFIG = {
     "blitz": {"label": "闪电战", "clockMs": BLITZ_CLOCK_MS},
 }
 ONLINE_TTL_SECONDS = 90
+DISCUSSION_PAGE_SIZE = 15
+DISCUSSION_CATEGORIES = ("general", "rules", "strategy", "review", "feedback")
+DISCUSSION_TITLE_LIMIT = 80
+DISCUSSION_BODY_LIMIT = 5000
+DISCUSSION_REPLY_LIMIT = 2000
 # 最近活跃的登录用户；由页面心跳、API 鉴权和 WebSocket 鉴权共同刷新。
 ONLINE_PRESENCE: dict[int, float] = {}
 
@@ -190,6 +195,33 @@ def init_db() -> None:
             )
         """))
         conn.execute(sql_query("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)"))
+        conn.execute(sql_query(f"""
+            CREATE TABLE IF NOT EXISTS discussions (
+                id {id_clause},
+                author_id INTEGER,
+                author_name TEXT NOT NULL,
+                category TEXT NOT NULL,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at BIGINT NOT NULL,
+                updated_at BIGINT NOT NULL,
+                reply_count INTEGER NOT NULL DEFAULT 0,
+                last_activity_at BIGINT NOT NULL
+            )
+        """))
+        conn.execute(sql_query("CREATE INDEX IF NOT EXISTS idx_discussions_activity ON discussions(last_activity_at)"))
+        conn.execute(sql_query("CREATE INDEX IF NOT EXISTS idx_discussions_category ON discussions(category)"))
+        conn.execute(sql_query(f"""
+            CREATE TABLE IF NOT EXISTS discussion_replies (
+                id {id_clause},
+                discussion_id INTEGER NOT NULL,
+                author_id INTEGER,
+                author_name TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at BIGINT NOT NULL
+            )
+        """))
+        conn.execute(sql_query("CREATE INDEX IF NOT EXISTS idx_discussion_replies_thread ON discussion_replies(discussion_id, id)"))
 
 
 def normalize_username(value: object) -> str | None:
@@ -348,6 +380,8 @@ def delete_account(user_id: int, password: object) -> tuple[int, dict]:
         if not verify_password(password, row["salt"], row["password_hash"]):
             raise ApiError(403, "密码不正确，注销已取消。")
         conn.execute(sql_query("DELETE FROM sessions WHERE user_id = ?"), (user_id,))
+        conn.execute(sql_query("UPDATE discussions SET author_id = NULL, author_name = ? WHERE author_id = ?"), ("已注销用户", user_id))
+        conn.execute(sql_query("UPDATE discussion_replies SET author_id = NULL, author_name = ? WHERE author_id = ?"), ("已注销用户", user_id))
         conn.execute(sql_query("DELETE FROM users WHERE id = ?"), (user_id,))
     ONLINE_PRESENCE.pop(user_id, None)
     try:
@@ -377,6 +411,161 @@ def fetch_leaderboard() -> list[dict]:
         }
         for index, row in enumerate(rows)
     ]
+
+
+def clean_discussion_text(value: object, min_length: int, max_length: int, message: str) -> str:
+    if not isinstance(value, str):
+        raise ApiError(400, message)
+    text = value.strip()
+    if len(text) < min_length or len(text) > max_length:
+        raise ApiError(400, message)
+    return text
+
+
+def discussion_public(row, include_body: bool = True) -> dict:
+    item = {
+        "id": int(row["id"]),
+        "authorId": int(row["author_id"]) if row["author_id"] is not None else None,
+        "authorName": row["author_name"],
+        "category": row["category"],
+        "title": row["title"],
+        "createdAt": int(row["created_at"]),
+        "updatedAt": int(row["updated_at"]),
+        "replyCount": int(row["reply_count"]),
+        "lastActivityAt": int(row["last_activity_at"]),
+    }
+    if include_body:
+        item["body"] = row["body"]
+    else:
+        body = row["body"]
+        item["excerpt"] = body[:170] + ("…" if len(body) > 170 else "")
+    return item
+
+
+def fetch_discussions(category: str, sort: str, page: int) -> dict:
+    where = ""
+    params: list = []
+    if category != "all":
+        where = "WHERE category = ?"
+        params.append(category)
+    order = "last_activity_at DESC, updated_at DESC, reply_count DESC, id DESC" if sort == "active" else "created_at DESC, id DESC"
+    with db_session() as conn:
+        total_row = conn.execute(
+            sql_query(f"SELECT COUNT(*) AS total FROM discussions {where}"), tuple(params)
+        ).fetchone()
+        total = int(total_row["total"]) if total_row is not None else 0
+        offset = (page - 1) * DISCUSSION_PAGE_SIZE
+        rows = conn.execute(
+            sql_query(f"""
+                SELECT id, author_id, author_name, category, title, body,
+                       created_at, updated_at, reply_count, last_activity_at
+                FROM discussions
+                {where}
+                ORDER BY {order}
+                LIMIT ? OFFSET ?
+            """),
+            tuple(params + [DISCUSSION_PAGE_SIZE, offset]),
+        ).fetchall()
+    total_pages = max(1, (total + DISCUSSION_PAGE_SIZE - 1) // DISCUSSION_PAGE_SIZE)
+    return {
+        "category": category,
+        "sort": sort,
+        "page": page,
+        "pageSize": DISCUSSION_PAGE_SIZE,
+        "total": total,
+        "totalPages": total_pages,
+        "discussions": [discussion_public(row, include_body=False) for row in rows],
+    }
+
+
+def fetch_discussion(discussion_id: int) -> dict:
+    with db_session() as conn:
+        row = conn.execute(
+            sql_query("""
+                SELECT id, author_id, author_name, category, title, body,
+                       created_at, updated_at, reply_count, last_activity_at
+                FROM discussions WHERE id = ?
+            """),
+            (discussion_id,),
+        ).fetchone()
+        if row is None:
+            raise ApiError(404, "讨论不存在或已删除。")
+        replies = conn.execute(
+            sql_query("""
+                SELECT id, author_id, author_name, body, created_at
+                FROM discussion_replies
+                WHERE discussion_id = ?
+                ORDER BY id ASC
+            """),
+            (discussion_id,),
+        ).fetchall()
+    discussion = discussion_public(row, include_body=True)
+    discussion["replies"] = [
+        {
+            "id": int(reply["id"]),
+            "authorId": int(reply["author_id"]) if reply["author_id"] is not None else None,
+            "authorName": reply["author_name"],
+            "body": reply["body"],
+            "createdAt": int(reply["created_at"]),
+        }
+        for reply in replies
+    ]
+    return discussion
+
+
+def create_discussion(user: dict, data: dict) -> tuple[int, dict]:
+    category = data.get("category")
+    if category not in DISCUSSION_CATEGORIES:
+        raise ApiError(400, "讨论分区不正确。")
+    title = clean_discussion_text(data.get("title"), 4, DISCUSSION_TITLE_LIMIT, "标题长度需为 4–80 个字符。")
+    title = " ".join(title.split())
+    body = clean_discussion_text(data.get("body"), 10, DISCUSSION_BODY_LIMIT, "正文长度需为 10–5000 个字符。")
+    now = int(time.time())
+    with db_session() as conn:
+        statement = """
+            INSERT INTO discussions
+                (author_id, author_name, category, title, body, created_at, updated_at, reply_count, last_activity_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+        """
+        params = (user["id"], user["username"], category, title, body, now, now, now)
+        if IS_POSTGRES:
+            row = conn.execute(sql_query(statement + " RETURNING id"), params).fetchone()
+            discussion_id = int(row["id"])
+        else:
+            cursor = conn.execute(sql_query(statement), params)
+            discussion_id = int(cursor.lastrowid)
+    return 201, {"ok": True, "id": discussion_id}
+
+
+def create_discussion_reply(user: dict, discussion_id: int, data: dict) -> tuple[int, dict]:
+    body = clean_discussion_text(data.get("body"), 2, DISCUSSION_REPLY_LIMIT, "回复长度需为 2–2000 个字符。")
+    now = int(time.time())
+    with db_session() as conn:
+        exists = conn.execute(
+            sql_query("SELECT id FROM discussions WHERE id = ?"), (discussion_id,)
+        ).fetchone()
+        if exists is None:
+            raise ApiError(404, "讨论不存在或已删除。")
+        statement = """
+            INSERT INTO discussion_replies (discussion_id, author_id, author_name, body, created_at)
+            VALUES (?, ?, ?, ?, ?)
+        """
+        params = (discussion_id, user["id"], user["username"], body, now)
+        if IS_POSTGRES:
+            row = conn.execute(sql_query(statement + " RETURNING id"), params).fetchone()
+            reply_id = int(row["id"])
+        else:
+            cursor = conn.execute(sql_query(statement), params)
+            reply_id = int(cursor.lastrowid)
+        conn.execute(
+            sql_query("""
+                UPDATE discussions
+                SET reply_count = reply_count + 1, updated_at = ?, last_activity_at = ?
+                WHERE id = ?
+            """),
+            (now, now, discussion_id),
+        )
+    return 201, {"ok": True, "id": reply_id, "discussionId": discussion_id}
 
 
 def enforce_auth_rate(ip: str) -> None:
@@ -1551,6 +1740,7 @@ class IndexHandler(tornado.web.RequestHandler):
 ALLOWED_PAGES = {
     "index.html", "menu.html", "profile.html", "modes.html",
     "online.html", "leaderboard.html", "game.html",
+    "discussions.html", "discussion.html",
 }
 
 
@@ -1705,13 +1895,63 @@ class StatsHandler(ApiHandler):
         self.execute_api(action)
 
 
+def parse_discussion_id(value: str) -> int:
+    try:
+        discussion_id = int(value)
+    except (TypeError, ValueError):
+        raise ApiError(404, "讨论不存在或已删除。")
+    if discussion_id <= 0:
+        raise ApiError(404, "讨论不存在或已删除。")
+    return discussion_id
+
+
+class DiscussionsHandler(ApiHandler):
+    def get(self) -> None:
+        def action():
+            category = self.get_argument("category", "all")
+            if category != "all" and category not in DISCUSSION_CATEGORIES:
+                raise ApiError(400, "讨论分区不正确。")
+            sort = self.get_argument("sort", "active")
+            if sort not in ("active", "new"):
+                sort = "active"
+            try:
+                page = max(1, int(self.get_argument("page", "1")))
+            except ValueError:
+                page = 1
+            return 200, {"ok": True, **fetch_discussions(category, sort, page)}
+        self.execute_api(action)
+
+    def post(self) -> None:
+        def action():
+            enforce_auth_rate(self.request.remote_ip)
+            user = self.require_user()
+            return create_discussion(user, self.read_json())
+        self.execute_api(action)
+
+
+class DiscussionDetailHandler(ApiHandler):
+    def get(self, discussion_id: str) -> None:
+        def action():
+            return 200, {"ok": True, "discussion": fetch_discussion(parse_discussion_id(discussion_id))}
+        self.execute_api(action)
+
+
+class DiscussionRepliesHandler(ApiHandler):
+    def post(self, discussion_id: str) -> None:
+        def action():
+            enforce_auth_rate(self.request.remote_ip)
+            user = self.require_user()
+            return create_discussion_reply(user, parse_discussion_id(discussion_id), self.read_json())
+        self.execute_api(action)
+
+
 def make_app() -> tornado.web.Application:
     init_db()
     cleanup_rooms()
     return tornado.web.Application(
         [
             (r"/", IndexHandler),
-            (r"/(index\.html|menu\.html|profile\.html|modes\.html|online\.html|leaderboard\.html|game\.html)", PageHandler),
+            (r"/(index\.html|menu\.html|profile\.html|modes\.html|online\.html|leaderboard\.html|game\.html|discussions\.html|discussion\.html)", PageHandler),
             (r"/css/(.*)", StaticAssetHandler, {"path": str(BASE_DIR / "css")}),
             (r"/js/(.*)", StaticAssetHandler, {"path": str(BASE_DIR / "js")}),
             (r"/ws", GameSocket),
@@ -1723,6 +1963,9 @@ def make_app() -> tornado.web.Application:
             (r"/api/me", MeHandler),
             (r"/api/leaderboard", LeaderboardHandler),
             (r"/api/stats", StatsHandler),
+            (r"/api/discussions", DiscussionsHandler),
+            (r"/api/discussions/([0-9]+)", DiscussionDetailHandler),
+            (r"/api/discussions/([0-9]+)/replies", DiscussionRepliesHandler),
         ],
         websocket_ping_interval=20,
         websocket_ping_timeout=30,

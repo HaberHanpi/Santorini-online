@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title data-i18n="title.discussions">圣托里尼 · 讨论区</title>
+  <link rel="stylesheet" href="css/base.css?v=12">
+  <link rel="stylesheet" href="css/pages.css?v=12">
+  <link rel="stylesheet" href="css/discussions.css?v=12">
+  <link rel="stylesheet" href="css/responsive.css?v=12">
+</head>
+<body>
+<div class="app page-app">
+  <header class="topbar page-topbar">
+    <a class="brand brand-link" href="menu.html" aria-label="返回主菜单">
+      <svg class="brand-mark" viewBox="0 0 56 56" aria-hidden="true">
+        <defs>
+          <linearGradient id="brandBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#43b7d5"/>
+            <stop offset="1" stop-color="#084967"/>
+          </linearGradient>
+        </defs>
+        <rect width="56" height="56" rx="17" fill="url(#brandBg)"/>
+        <path d="M8 43h40" stroke="#f5d48c" stroke-width="2" stroke-linecap="round" opacity=".92"/>
+        <path d="M16 36V25.5C16 20.3 20.3 16 25.5 16h5C35.7 16 40 20.3 40 25.5V36" fill="#fffdf7"/>
+        <path d="M22 36V25.5c0-2.2 1.8-4 4-4h4c2.2 0 4 1.8 4 4V36" fill="#e7f6fa"/>
+        <path d="M28 16v-5" stroke="#fffdf7" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="28" cy="10" r="2.2" fill="#f3cb77"/>
+        <path d="M12 36h32" stroke="#fffdf7" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
+      <div class="brand-copy">
+        <p class="kicker" data-i18n="brand.kicker">AEGEAN DUEL · 双人对弈</p>
+        <h1 data-i18n="brand.name">圣托里尼</h1>
+        <p class="brand-sub" data-i18n="brand.sub">五路棋盘 · 建塔登顶</p>
+      </div>
+    </a>
+    <a class="user-chip" href="profile.html" data-user-chip aria-label="查看我的账号">
+      <span class="user-chip-avatar" data-user-initial>玩</span>
+      <span class="user-chip-copy">
+        <strong data-user-name>玩家</strong>
+        <small data-user-rating>1200 分</small>
+      </span>
+    </a>
+  </header>
+
+  <main class="page-main">
+    <a class="back-link" href="menu.html">← 返回主菜单</a>
+    <div class="page-head">
+      <p class="eyebrow" data-i18n="eyebrow.discussions">DISCUSSION · 讨论区</p>
+      <h2 class="page-title">讨论区</h2>
+      <p class="page-lead">交流规则、策略、对局复盘和站点建议。登录玩家都可以发起讨论和回复。</p>
+    </div>
+
+    <div class="discussion-layout">
+      <aside class="panel discussion-sidebar" aria-label="讨论分区">
+        <h3>讨论分区</h3>
+        <nav class="discussion-nav" id="discussionNav" aria-label="讨论分区">
+          <button class="discussion-nav-btn is-active" type="button" data-category="all">全部讨论</button>
+          <button class="discussion-nav-btn" type="button" data-category="general">综合讨论</button>
+          <button class="discussion-nav-btn" type="button" data-category="rules">规则答疑</button>
+          <button class="discussion-nav-btn" type="button" data-category="strategy">策略研究</button>
+          <button class="discussion-nav-btn" type="button" data-category="review">对局复盘</button>
+          <button class="discussion-nav-btn" type="button" data-category="feedback">站点反馈</button>
+        </nav>
+        <button class="btn btn-primary" id="newDiscussionBtn" type="button">发起讨论</button>
+      </aside>
+
+      <section class="panel discussion-main" aria-label="讨论列表">
+        <div class="discussion-toolbar">
+          <div class="discussion-sort" role="tablist" aria-label="排序方式">
+            <button class="discussion-sort-btn is-active" type="button" data-sort="active">活跃</button>
+            <button class="discussion-sort-btn" type="button" data-sort="new">最新</button>
+          </div>
+          <span class="discussion-total" id="discussionTotal"></span>
+        </div>
+        <p class="discussion-error" id="discussionError" role="alert" hidden></p>
+        <div class="discussion-loading" id="discussionLoading">正在加载讨论…</div>
+        <div class="discussion-empty" id="discussionEmpty" hidden>这里还没有讨论，来发起第一篇吧。</div>
+        <div class="discussion-list" id="discussionList"></div>
+        <nav class="discussion-pagination" id="discussionPagination" aria-label="分页" hidden>
+          <button class="btn btn-ghost" id="prevPageBtn" type="button">上一页</button>
+          <span class="discussion-page-info" id="discussionPageInfo"></span>
+          <button class="btn btn-ghost" id="nextPageBtn" type="button">下一页</button>
+        </nav>
+      </section>
+    </div>
+  </main>
+</div>
+
+<dialog class="modal discussion-dialog" id="newDiscussionDialog" aria-labelledby="newDiscussionTitle">
+  <div class="modal-head">
+    <div>
+      <p class="eyebrow">NEW DISCUSSION</p>
+      <h2 id="newDiscussionTitle">发起讨论</h2>
+    </div>
+    <button class="icon-close" id="newDiscussionCloseBtn" type="button" aria-label="关闭">×</button>
+  </div>
+  <form id="newDiscussionForm" novalidate>
+    <div class="discussion-form-field">
+      <label for="newDiscussionCategory">讨论分区</label>
+      <select class="discussion-select" id="newDiscussionCategory" name="category">
+        <option value="general">综合讨论</option>
+        <option value="rules">规则答疑</option>
+        <option value="strategy">策略研究</option>
+        <option value="review">对局复盘</option>
+        <option value="feedback">站点反馈</option>
+      </select>
+    </div>
+    <div class="discussion-form-field">
+      <label for="newDiscussionTitleInput">讨论标题</label>
+      <input class="discussion-input" id="newDiscussionTitleInput" name="title" type="text" maxlength="80" autocomplete="off" placeholder="用一句话概括你的问题或观点">
+      <span class="discussion-form-hint">4–80 个字符</span>
+    </div>
+    <div class="discussion-form-field">
+      <label for="newDiscussionBody">正文</label>
+      <textarea class="discussion-textarea" id="newDiscussionBody" name="body" maxlength="5000" placeholder="详细描述你的问题、想法或对局过程…"></textarea>
+      <span class="discussion-form-hint">10–5000 个字符，支持换行</span>
+    </div>
+    <p class="discussion-form-error" id="newDiscussionError" role="alert" hidden></p>
+    <div class="discussion-modal-foot">
+      <button class="btn btn-ghost" id="newDiscussionCancelBtn" type="button">取消</button>
+      <button class="btn btn-primary" id="newDiscussionSubmitBtn" type="submit">发布讨论</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/discussions.js?v=12"></script>
+</body>
+</html>

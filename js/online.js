@@ -1,10 +1,10 @@
-import { requireAuth, getAccount, clearAccountOnly, clearAccountStorage, loginUrl } from './api.js?v=8';
-import { $, initShell, showToast } from './ui.js?v=8';
-import { t, format } from './i18n.js?v=8';
+import { requireAuth, getAccount, clearAccountOnly, clearAccountStorage, loginUrl } from './api.js?v=12';
+import { $, initShell, showToast } from './ui.js?v=12';
+import { t, format } from './i18n.js?v=12';
 import {
   sanitizeRoomCode, saveRoomCredential, readRoomCredential,
   getActiveRoom, setActiveRoom
-} from './session.js?v=8';
+} from './session.js?v=12';
 
 const quickMatchBtn = $('#quickMatchBtn');
 const quickMatchLabel = $('#quickMatchLabel');

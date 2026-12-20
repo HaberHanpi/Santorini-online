@@ -281,7 +281,9 @@
   .leaderboard-row.is-me { border-radius: 10px; background: rgba(15, 108, 139, .08); }
   .leaderboard-rank { color: #7a8b98; font-family: var(--font-display); font-size: 16px; font-weight: 700; text-align: center; }
   .leaderboard-row.is-podium .leaderboard-rank { color: #b57a1e; }
-  .leaderboard-player { min-width: 0; overflow: hidden; color: var(--ink); font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+  .leaderboard-player { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--ink); font-weight: 800; white-space: normal; }
+  .leaderboard-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .leaderboard-player .rank-badge { max-width: 100%; font-size: 9.5px; padding: 2px 7px; }
   .leaderboard-rating { color: #0e5876; font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-weight: 800; text-align: right; }
   .leaderboard-record { color: #6f8392; font-size: 11px; text-align: right; white-space: nowrap; }
   .leaderboard-empty { margin: 20px 0 6px; color: #718694; font-size: 13px; line-height: 1.6; text-align: center; }
@@ -700,3 +702,42 @@
   .language-trigger { padding: 7px 9px 7px 10px; gap: 5px; font-size: 11px; }
   .language-options { width: 178px; }
 }
+
+
+/* 段位徽章（等级名称与色系参考 Codeforces） */
+.rank-badge {
+  --rank-color: #6b7280;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid rgba(15, 45, 64, .12);
+  border-radius: 999px;
+  background: rgba(15, 45, 64, .05);
+  color: var(--rank-color);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  border-color: color-mix(in srgb, var(--rank-color) 30%, transparent);
+  background: color-mix(in srgb, var(--rank-color) 10%, transparent);
+}
+.rank-badge::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .92;
+}
+
+
+.rank-badge.rank-unrated {
+  border-style: dashed;
+  background: rgba(138, 127, 112, .08);
+}
+.rank-badge.rank-unrated::before { opacity: .55; }
