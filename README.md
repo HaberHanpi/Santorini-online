@@ -67,32 +67,27 @@ python server.py
 服务端根据环境变量选择数据库：
 
 - 默认（未设置 `DATABASE_URL`）：使用本机 SQLite 文件 `santorini.db`，首次启动自动建表。**`santorini.db` 含账号与会话数据，请勿上传到 GitHub**（`.gitignore` 已包含它）。
-- 设置 `DATABASE_URL`：使用 PostgreSQL（例如 Neon 免费套餐），适合 Render、Hugging Face Spaces 这类免费 Web 服务。账号、会话、评分、胜负记录都会持久化，服务重启或休眠后仍然保留。
+- 设置 `DATABASE_URL`：使用 PostgreSQL（例如 Neon 免费套餐），适合 Render、魔搭创空间这类免费 Web 服务。账号、会话、评分、胜负记录都会持久化，服务重启或休眠后仍然保留。
 
 Render 免费 Web Service 的文件系统是临时的：本地 SQLite 的改动会在重新部署、实例重启或空闲休眠后丢失。若要在 Render 上长期保留注册账号和 Elo 分数，请按下面步骤接入 Neon PostgreSQL。
 
-### Hugging Face Spaces + Neon 免费部署（无需信用卡）
+### 魔搭创空间免费部署（国内可访问，无需信用卡）
 
-Zeabur 已公告将于 2026-12-31 停止运营，不再适合部署本项目。没有信用卡时，可以使用 Hugging Face Spaces 的免费 CPU 容器：它支持 Docker、HTTPS/WSS，创建 Space 与免费 CPU 硬件无需绑定银行卡；数据库继续使用 Neon 免费 PostgreSQL（同样无需信用卡）。
+Zeabur 已公告将于 2026-12-31 停止运营。Hugging Face 对国内部分网络的注册请求会返回 418（被区域或反机器人策略拦截），因此国内用户可以使用魔搭创空间（ModelScope Studio）的 Docker 创空间：平台在国内可直接访问，创建和使用无需信用卡，只要求绑定阿里云账号并完成实名认证。数据可以使用创空间自带的 `/mnt/workspace` 持久卷保存 SQLite，也可以接入 Neon 免费 PostgreSQL。
 
-1. 项目根目录已经提供 `Dockerfile`。在 Space 中需要这几个文件：`Dockerfile`、`index.html`、`server.py`、`requirements.txt`。
-2. 打开 <https://huggingface.co/new-space>，填写 Space 名称（例如 `santorini-online`），Space SDK 选 **Docker**，Hardware 选 **CPU basic**（免费），Visibility 选 **Public**，创建 Space。
-3. 进入 Space 的 **Files → + Contribute → Upload files**，上传 `Dockerfile`、`index.html`、`server.py`、`requirements.txt`。Space 自带的 `README.md` 保留在根目录，项目的 GitHub 版 `README.md` 不用上传到 Space，避免覆盖它。
-4. 确认 Space 根目录的 `README.md` 顶部有 Docker 配置；创建 Docker Space 时通常已经自动生成：
+1. 项目根目录已经提供适用于魔搭的 `Dockerfile`：Python 3.10、监听 0.0.0.0:7860。每次修改代码后，把 `index.html`、`server.py`、`requirements.txt`、`Dockerfile` 上传到 GitHub 仓库保存版本。
+2. 打开 <https://modelscope.cn/studios/create>，登录魔搭账号；按页面提示绑定阿里云账号并完成实名认证。
+3. 创建创空间时 SDK 选择 **Docker**，可见性选择 **公开**，名称可填 `santorini-online`。
+4. 进入创空间的 **空间文件**，点击 **添加文件 → 上传文件**，把 `Dockerfile`、`index.html`、`server.py`、`requirements.txt` 上传到 `master` 分支。创空间自带的 `README.md` 保留即可，项目的 GitHub 版 `README.md` 不用上传到这里。
+5. 配置数据持久化（在创空间的 **设置 → 环境变量** 中二选一）：
+   - **最省事**：添加 `SANTORINI_DB=/mnt/workspace/santorini.db`。`/mnt/workspace` 是魔搭提供的持久化目录，SQLite 账号库会保存在这里，无需再注册其他数据库。
+   - **或者使用 PostgreSQL**：打开 <https://neon.com> 新建 Project，复制连接串（免费方案无需信用卡），添加 `DATABASE_URL=postgresql://...`。同时设置两项时，`DATABASE_URL` 优先。
+6. 在 **设置** 中点击 **上线**，等待状态变为运行中；可在 **查看日志** 里检查构建日志和运行日志。
+7. 部署成功后，使用创空间的 **服务地址 / 运行时直达域名** 访问，地址形如 `https://<owner>-<space>.ms.show`。请不要把 `modelscope.cn/studios/...` 社区页面当作联机地址：该页面通过 iframe 嵌入应用，会影响 WebSocket 与同源地址判断。把 `.ms.show` 链接发给好友即可。
 
-   ```yaml
-   ---
-   sdk: docker
-   app_port: 7860
-   ---
-   ```
-
-   如果缺少 `app_port: 7860`，在 README 顶部补上。`Dockerfile` 已让服务监听 7860 端口。
-5. 进入 Space 的 **Settings → Variables and secrets**，点击 **New secret**：名称填 `DATABASE_URL`，值粘贴 Neon 的 PostgreSQL 连接串（在 <https://neon.com> 新建 Project 后复制）。保存后等待 Space 重新构建。
-6. 等 Space 显示 **Running**，打开 **App** 标签，或直接访问 `https://<用户名>-<space名>.hf.space`。请把 `hf.space` 直达链接发给好友；Hugging Face 站内的嵌入式预览可能影响部分浏览器操作。
-7. 免费 CPU Space 连续约 48 小时无访问会休眠，首次打开需要等待冷启动；休眠或重新构建会清空内存中的房间和匹配队列，账号、Elo 与排行榜由 Neon 保存。
-
-> 说明：Hugging Face 网站与 `hf.space` 在国内部分网络环境下访问不稳定。如果页面或匹配连接打不开，可以把同一套 `Dockerfile` 与代码部署到魔搭创空间（ModelScope Studio，Docker SDK，端口同样使用 7860），或改用支持支付宝付款的国内轻量服务器。
+> 说明：Docker 创空间当前固定使用 7860 端口（本项目的 Dockerfile 已配置）；环境变量只在容器运行时注入。容器普通磁盘在重启后会重置：如果使用 SQLite，需把 `SANTORINI_DB` 指向 `/mnt/workspace/santorini.db` 持久卷目录；使用 Neon 时账号数据也由外部数据库保存。房间与匹配队列在内存中，重启后会清空。`/mnt/workspace` 里的数据在转移或重命名创空间时也可能丢失。免费资源没有可用性保证，资源规格和额度以魔搭平台页面为准。
+>
+> 如果以后能正常使用 Hugging Face，也可以把同一套 Docker 文件部署到 Hugging Face Spaces（Docker SDK，`app_port: 7860`）；本项目同时兼容这两种平台。
 
 ### Render + Neon 免费部署（需通过银行卡验证）
 

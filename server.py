@@ -829,11 +829,36 @@ class GameSocket(tornado.websocket.WebSocketHandler):
 
     def check_origin(self, origin: str) -> bool:
         # 没有 Origin 的非浏览器客户端（如自动化测试）直接允许。
-        # 浏览器只允许与 Host 同源，避免其他站点替访客发起房间操作。
+        # 浏览器只允许与 Host 同源；同时兼容托管平台反向代理改写的 Host。
         if not origin:
             return True
         parsed = urlparse(origin)
-        return parsed.netloc.lower() == self.request.host.lower()
+        origin_host = (parsed.hostname or "").lower()
+        if not origin_host:
+            return False
+
+        candidates = [self.request.host]
+        forwarded_host = self.request.headers.get("X-Forwarded-Host", "")
+        if forwarded_host:
+            candidates.extend(forwarded_host.split(","))
+        host_header = self.request.headers.get("Host", "")
+        if host_header:
+            candidates.append(host_header)
+        for candidate in candidates:
+            candidate = candidate.strip().lower()
+            if not candidate:
+                continue
+            host = (urlparse("//" + candidate).hostname or "").lower()
+            if host and origin_host == host:
+                return True
+
+        if origin_host == "modelscope.cn" or origin_host.endswith(".modelscope.cn"):
+            return True
+        if origin_host.endswith(".ms.show"):
+            return True
+        if origin_host == "hf.space" or origin_host.endswith(".hf.space"):
+            return True
+        return False
 
     def send_payload(self, payload: dict) -> None:
         safe_send(self, payload)
@@ -1218,14 +1243,18 @@ class ApiHandler(tornado.web.RequestHandler):
             raise ApiError(400, "请求格式不正确。")
         return data
 
-    def bearer_token(self) -> str | None:
+    def account_token(self) -> str | None:
+        # 自定义请求头可避开部分托管平台对 Authorization 请求头的占用。
+        custom = self.request.headers.get("X-Santorini-Token", "").strip()
+        if custom:
+            return custom
         header = self.request.headers.get("Authorization", "")
         if header.startswith("Bearer "):
             return header[7:].strip() or None
         return None
 
     def require_user(self) -> dict:
-        user = user_for_token(self.bearer_token())
+        user = user_for_token(self.account_token())
         if user is None:
             raise ApiError(401, "请先登录账号。")
         return user
@@ -1250,7 +1279,7 @@ class LoginHandler(ApiHandler):
 class LogoutHandler(ApiHandler):
     def post(self) -> None:
         def action():
-            revoke_session(self.bearer_token())
+            revoke_session(self.account_token())
             return 200, {"ok": True}
         self.execute_api(action)
 

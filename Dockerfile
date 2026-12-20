@@ -1,10 +1,10 @@
-FROM python:3.12-slim
+FROM modelscope-registry.cn-beijing.cr.aliyuncs.com/modelscope-repo/python:3.10
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=7860
 
-WORKDIR /app
+WORKDIR /home/user/app
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
@@ -13,4 +13,4 @@ COPY index.html server.py ./
 
 EXPOSE 7860
 
-CMD ["python", "server.py"]
+ENTRYPOINT ["python", "-u", "server.py"]
