@@ -1,6 +1,34 @@
 import { apiRequest, getAccount, setAccount, clearAccountOnly, safeNextPage } from './api.js';
 import { $ } from './ui.js';
 import { sanitizeRoomCode } from './session.js';
+import { openTutorial } from './tutorial.js';
+
+const TUTORIAL_PENDING_KEY = 'santorini-tutorial-pending-v1';
+
+function markTutorialPending(username) {
+  try { window.localStorage.setItem(TUTORIAL_PENDING_KEY, String(username).toLowerCase()); } catch (_) { /* ignore */ }
+}
+
+function hasTutorialPending(username) {
+  try {
+    return window.localStorage.getItem(TUTORIAL_PENDING_KEY) === String(username).toLowerCase();
+  } catch (_) {
+    return false;
+  }
+}
+
+function clearTutorialPending() {
+  try { window.localStorage.removeItem(TUTORIAL_PENDING_KEY); } catch (_) { /* ignore */ }
+}
+
+async function showPendingTutorial(username) {
+  if (!hasTutorialPending(username)) return;
+  try {
+    await openTutorial();
+  } finally {
+    clearTutorialPending();
+  }
+}
 
 const params = new URLSearchParams(window.location.search);
 const form = $('#authForm');
@@ -95,7 +123,16 @@ async function handleSubmit(event) {
     if (!setAccount({ token: data.token, user: data.user })) {
       throw new Error('服务器返回的账号信息不正确。');
     }
-    window.location.replace(destination());
+    const nextPage = destination();
+    if (registering) {
+      markTutorialPending(username);
+      try {
+        await openTutorial();
+      } finally {
+        clearTutorialPending();
+      }
+    }
+    window.location.replace(nextPage);
   } catch (error) {
     setBusy(false);
     showError(error.message || '操作失败，请重试。');
@@ -113,7 +150,9 @@ async function init() {
       const data = await apiRequest('/api/me');
       if (data.user) {
         setAccount({ token: stored.token, user: data.user });
-        window.location.replace(destination());
+        const nextPage = destination();
+        await showPendingTutorial(data.user.username);
+        window.location.replace(nextPage);
         return;
       }
     } catch (error) {

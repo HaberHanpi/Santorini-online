@@ -1,0 +1,175 @@
+/* 新用户注册后的新手教程弹窗 */
+
+dialog.tutorial-dialog {
+  width: min(94vw, 780px);
+  max-height: 90vh;
+  max-height: 90dvh;
+  background: linear-gradient(164deg, #fffdf8 0%, #f4ecde 100%);
+}
+
+.tutorial-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  flex: none;
+  padding: 23px 26px 21px;
+  color: #fffaf0;
+  background:
+    radial-gradient(380px 180px at 104% -12%, rgba(245, 212, 140, .42), transparent 66%),
+    radial-gradient(260px 160px at -8% 112%, rgba(68, 183, 211, .34), transparent 68%),
+    linear-gradient(146deg, #0d5a78 0%, #07334c 66%, #05283e 100%);
+}
+.tutorial-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .17;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, .55) 1px, transparent 1px) 0 0 / 46px 46px,
+    linear-gradient(rgba(255, 255, 255, .55) 1px, transparent 1px) 0 0 / 46px 46px;
+  -webkit-mask-image: linear-gradient(115deg, transparent 32%, #000 100%);
+  mask-image: linear-gradient(115deg, transparent 32%, #000 100%);
+}
+.tutorial-hero-content { position: relative; z-index: 1; min-width: 0; }
+.tutorial-hero .eyebrow { margin: 0 0 6px; color: rgba(255, 225, 168, .85); font-size: 9.5px; letter-spacing: .18em; }
+.tutorial-hero h2 {
+  margin: 0;
+  color: #fffaf0;
+  font-family: var(--font-display);
+  font-size: clamp(27px, 4vw, 35px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: .06em;
+}
+.tutorial-sub { margin: 10px 0 0; color: rgba(255, 246, 230, .76); font-size: 12.5px; line-height: 1.7; }
+.tutorial-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+.tutorial-chips span {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .08);
+  color: #fff2da;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .03em;
+}
+.tutorial-close {
+  position: relative;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  background: rgba(255, 255, 255, .1);
+  color: rgba(255, 255, 255, .86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+}
+.tutorial-close:hover { background: rgba(255, 255, 255, .2); color: #fff; }
+
+.tutorial-body {
+  flex: 1;
+  padding: 20px 26px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 45, 64, .2) transparent;
+}
+.tutorial-body::-webkit-scrollbar { width: 6px; }
+.tutorial-body::-webkit-scrollbar-thumb { background: rgba(15, 45, 64, .18); border-radius: 999px; }
+.tutorial-lead { margin: 0 0 14px; color: #536b7b; font-size: 13px; line-height: 1.75; }
+
+.tutorial-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tutorial-step {
+  position: relative;
+  padding: 14px 13px 13px;
+  border: 1px solid rgba(15, 45, 64, .08);
+  border-radius: 16px;
+  background: rgba(255, 253, 247, .7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8);
+}
+.tutorial-step-num {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #127795 0%, #0b4d6a 100%);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 5px 12px rgba(9, 58, 83, .2);
+}
+.tutorial-step h3 { margin: 0 0 5px; color: var(--ink); font-family: var(--font-display); font-size: 19px; font-weight: 700; letter-spacing: .03em; }
+.tutorial-step p { margin: 0; color: #607786; font-size: 11.5px; line-height: 1.7; }
+
+.tutorial-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 11px; }
+.tutorial-card {
+  padding: 13px 14px;
+  border: 1px solid rgba(15, 45, 64, .08);
+  border-radius: 16px;
+  background: rgba(15, 45, 64, .04);
+}
+.tutorial-card h3 { margin: 0 0 5px; color: var(--ink); font-family: var(--font-display); font-size: 18px; font-weight: 700; }
+.tutorial-card p { margin: 0; color: #607786; font-size: 11.5px; line-height: 1.7; }
+.tutorial-card--win { border-color: rgba(188, 131, 39, .22); background: rgba(255, 243, 216, .62); }
+.tutorial-card--win h3 { color: #8a5a12; }
+
+.tutorial-elo {
+  margin: 13px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(27, 140, 174, .075);
+  color: #426474;
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+.tutorial-more { margin: 14px 0 2px; text-align: center; }
+.tutorial-more a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #0e6485;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(14, 100, 133, .45);
+  padding-bottom: 2px;
+  transition: color .18s ease, border-color .18s ease;
+}
+.tutorial-more a:hover { color: #0a4b68; border-color: #0a4b68; }
+.tutorial-more a:focus-visible { outline: 3px solid rgba(209, 148, 46, .55); outline-offset: 3px; border-radius: 4px; }
+.tutorial-foot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  padding: 13px 26px 18px;
+  border-top: 1px solid rgba(15, 45, 64, .07);
+  background: rgba(248, 242, 231, .8);
+}
+.tutorial-foot .btn { min-width: 190px; }
+
+@media (max-width: 640px) {
+  .tutorial-hero { padding: 19px 18px 17px; gap: 10px; }
+  .tutorial-hero h2 { font-size: 27px; }
+  .tutorial-sub { font-size: 11.5px; }
+  .tutorial-body { padding: 16px 17px 8px; }
+  .tutorial-lead { margin-bottom: 12px; font-size: 12px; }
+  .tutorial-steps { grid-template-columns: 1fr; gap: 8px; }
+  .tutorial-step { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; padding: 11px 12px; }
+  .tutorial-step-num { grid-row: 1 / span 2; margin: 0; }
+  .tutorial-step h3 { margin-bottom: 2px; font-size: 18px; }
+  .tutorial-cards { grid-template-columns: 1fr; gap: 8px; }
+  .tutorial-card { padding: 11px 12px; }
+  .tutorial-elo { font-size: 11px; }
+  .tutorial-foot { padding: 12px 17px 16px; }
+  .tutorial-foot .btn { width: 100%; }
+}
+
+@media (max-width: 380px) {
+  .tutorial-chips span:nth-child(3) { display: none; }
+  .tutorial-close { width: 30px; height: 30px; }
+}
