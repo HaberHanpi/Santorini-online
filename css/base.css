@@ -283,6 +283,7 @@
   .leaderboard-row.is-podium .leaderboard-rank { color: #b57a1e; }
   .leaderboard-player { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--ink); font-weight: 800; white-space: normal; }
   .leaderboard-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .leaderboard-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; }
   .leaderboard-player .rank-badge { max-width: 100%; font-size: 9.5px; padding: 2px 7px; }
   .leaderboard-rating { color: #0e5876; font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-weight: 800; text-align: right; }
   .leaderboard-record { color: #6f8392; font-size: 11px; text-align: right; white-space: nowrap; }
@@ -741,3 +742,25 @@
   background: rgba(138, 127, 112, .08);
 }
 .rank-badge.rank-unrated::before { opacity: .55; }
+
+
+/* 管理员身份标签 */
+.admin-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f6d996 0%, #e4b354 100%);
+  color: #553606;
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: .03em;
+  white-space: nowrap;
+  vertical-align: middle;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+.user-chip-copy strong .admin-tag { margin-left: 4px; padding: 1px 5px; font-size: 8px; }
+.profile-name-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.profile-id .profile-name-row .admin-tag { margin-top: 0; color: #553606; font-size: 9px; }

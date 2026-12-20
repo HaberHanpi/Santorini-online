@@ -1,7 +1,7 @@
-import { requireAuth, getAccount, apiRequest } from './api.js?v=12';
-import { $, escapeHtml, initShell, showToast } from './ui.js?v=12';
-import { getPlayerRank, formatRating } from './ranks.js?v=12';
-import { t, format } from './i18n.js?v=12';
+import { requireAuth, getAccount, apiRequest } from './api.js?v=14';
+import { $, escapeHtml, initShell, showToast } from './ui.js?v=14';
+import { getPlayerRank, formatRating } from './ranks.js?v=14';
+import { t, format } from './i18n.js?v=14';
 
 const listEl = $('#leaderboardList');
 const emptyEl = $('#leaderboardEmpty');
@@ -36,7 +36,10 @@ async function loadLeaderboard() {
         `<span class="leaderboard-rank">${rank || '—'}</span>` +
         `<span class="leaderboard-player">` +
           `<span class="leaderboard-name">${escapeHtml(name)}${isMe ? escapeHtml(t('leaderboard.you')) : ''}</span>` +
-          `<span class="rank-badge rank-${tier.key}" style="--rank-color:${tier.color}" title="${escapeHtml(tier.name)}">${escapeHtml(tier.name)}</span>` +
+          `<span class="leaderboard-tags">` +
+            `${player.isAdmin ? `<span class="admin-tag">${escapeHtml(t('admin.tag'))}</span>` : ''}` +
+            `<span class="rank-badge rank-${tier.key}" style="--rank-color:${tier.color}" title="${escapeHtml(tier.name)}">${escapeHtml(tier.name)}</span>` +
+          `</span>` +
         `</span>` +
         `<span class="leaderboard-rating">${escapeHtml(formatRating(rating, games))}</span>` +
         `<span class="leaderboard-record">${escapeHtml(format('leaderboard.record', { wins, losses }))}</span>` +

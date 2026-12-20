@@ -1,4 +1,4 @@
-import { EN_TEXT, EN_PATTERNS } from './i18n-dict.js?v=12';
+import { EN_TEXT, EN_PATTERNS } from './i18n-dict.js?v=14';
 
 const STORAGE_KEY = 'santorini-lang-v1';
 const DEFAULT_LANG = 'zh-CN';
@@ -78,7 +78,30 @@ const TRANSLATIONS = {
   'discussion.replySubmit': { 'zh-CN': '发表回复', en: 'Post Reply' },
   'discussion.replying': { 'zh-CN': '回复中…', en: 'Posting…' },
   'discussion.replySuccess': { 'zh-CN': '回复已发布。', en: 'Reply posted.' },
-  'discussion.replyError': { 'zh-CN': '回复失败，请稍后重试。', en: 'Failed to post the reply. Please try again.' }
+  'discussion.replyError': { 'zh-CN': '回复失败，请稍后重试。', en: 'Failed to post the reply. Please try again.' },
+
+  'title.admin': { 'zh-CN': '圣托里尼 · 管理后台', en: 'Santorini · Admin' },
+  'eyebrow.admin': { 'zh-CN': '管理后台', en: 'ADMIN' },
+  'admin.tag': { 'zh-CN': '管理员', en: 'Admin' },
+  'admin.bannedTag': { 'zh-CN': '已封禁', en: 'Banned' },
+  'admin.you': { 'zh-CN': '你', en: 'You' },
+  'admin.ban': { 'zh-CN': '封禁', en: 'Ban' },
+  'admin.unban': { 'zh-CN': '解封', en: 'Unban' },
+  'admin.makeAdmin': { 'zh-CN': '设为管理员', en: 'Make Admin' },
+  'admin.removeAdmin': { 'zh-CN': '取消管理员', en: 'Remove Admin' },
+  'admin.deletePost': { 'zh-CN': '删除帖子', en: 'Delete Post' },
+  'admin.confirmDeletePost': { 'zh-CN': '确定删除这篇讨论及其全部回复吗？', en: 'Delete this discussion and all replies?' },
+  'admin.deletedPost': { 'zh-CN': '帖子已删除。', en: 'Discussion deleted.' },
+  'admin.confirmBan': { 'zh-CN': '确定封禁该账号吗？', en: 'Ban this account?' },
+  'admin.confirmUnban': { 'zh-CN': '确定解封该账号吗？', en: 'Unban this account?' },
+  'admin.confirmMakeAdmin': { 'zh-CN': '确定将对方设为管理员吗？', en: 'Grant admin access to this account?' },
+  'admin.confirmRemoveAdmin': { 'zh-CN': '确定取消对方的管理员权限吗？', en: 'Remove admin access from this account?' },
+  'admin.actionError': { 'zh-CN': '操作失败，请稍后重试。', en: 'Action failed. Please try again.' },
+  'admin.loadError': { 'zh-CN': '用户列表加载失败。', en: 'Failed to load users.' },
+  'admin.loading': { 'zh-CN': '正在加载用户…', en: 'Loading users…' },
+  'admin.empty': { 'zh-CN': '没有找到用户。', en: 'No users found.' },
+  'admin.updated': { 'zh-CN': '操作已生效。', en: 'Action completed.' },
+  'admin.userMeta': { 'zh-CN': '{rating} · 对局 {games} · 注册于 {date}', en: '{rating} · {games} games · Joined {date}' }
 };
 
 function readLanguage() {

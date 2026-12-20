@@ -1,0 +1,58 @@
+/* 管理后台 */
+.admin-panel { padding: 18px 20px 20px; }
+.admin-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.admin-search { flex: 1; min-width: 190px; max-width: 380px; }
+.admin-user-list { display: flex; flex-direction: column; gap: 9px; }
+.admin-user-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(15, 45, 64, .08);
+  border-radius: 15px;
+  background: rgba(255, 253, 247, .7);
+  transition: border-color .18s ease, background .18s ease;
+}
+.admin-user-row:hover { border-color: rgba(14, 106, 137, .28); background: #fffdf8; }
+.admin-user-row.is-self { border-color: rgba(14, 106, 137, .22); background: rgba(239, 250, 252, .7); }
+.admin-user-row.is-banned { background: rgba(253, 242, 238, .78); border-color: rgba(185, 63, 50, .18); }
+.admin-user-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 27%, #fff 0%, #d9f2f8 42%, #8cc6d8 100%);
+  color: #0c5674;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+}
+.admin-user-main { flex: 1; min-width: 0; }
+.admin-user-name-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 3px; }
+.admin-user-name-row strong { color: var(--ink); font-size: 14px; font-weight: 800; overflow-wrap: anywhere; }
+.admin-user-meta { color: #7b909e; font-size: 10.5px; line-height: 1.5; }
+.admin-user-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; flex: none; max-width: 240px; }
+.admin-action-btn { padding: 7px 10px; border-radius: 10px; font-size: 10.5px; line-height: 1.2; box-shadow: none; background: rgba(15, 45, 64, .045); }
+.admin-action-btn:hover { background: rgba(15, 45, 64, .09); }
+.admin-action-btn.is-ban { color: #933426; background: rgba(185, 63, 50, .07); box-shadow: inset 0 0 0 1px rgba(185, 63, 50, .12); }
+.admin-action-btn.is-ban:hover { background: rgba(185, 63, 50, .14); }
+.admin-action-btn:disabled { opacity: .42; cursor: default; }
+.admin-banned-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(185, 63, 50, .12);
+  color: #933426;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .admin-panel { padding: 14px 13px 15px; }
+  .admin-user-row { align-items: flex-start; flex-wrap: wrap; }
+  .admin-user-actions { width: 100%; justify-content: flex-start; max-width: none; padding-left: 50px; }
+}

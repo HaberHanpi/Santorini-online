@@ -1,10 +1,10 @@
-import { requireAuth, getAccount, clearAccountOnly, clearAccountStorage, loginUrl } from './api.js?v=12';
-import { $, initShell, showToast } from './ui.js?v=12';
-import { t, format } from './i18n.js?v=12';
+import { requireAuth, getAccount, clearAccountOnly, clearAccountStorage, loginUrl } from './api.js?v=14';
+import { $, initShell, showToast } from './ui.js?v=14';
+import { t, format } from './i18n.js?v=14';
 import {
   sanitizeRoomCode, saveRoomCredential, readRoomCredential,
   getActiveRoom, setActiveRoom
-} from './session.js?v=12';
+} from './session.js?v=14';
 
 const quickMatchBtn = $('#quickMatchBtn');
 const quickMatchLabel = $('#quickMatchLabel');
@@ -220,10 +220,11 @@ function handleMessage(event) {
     return;
   }
 
-  if (data.type === 'account_deleted') {
+  if (data.type === 'account_deleted' || data.type === 'account_banned') {
     resetToIdle();
     clearAccountStorage();
-    window.location.replace('index.html?notice=' + encodeURIComponent(data.message || '账号已注销。'));
+    const fallback = data.type === 'account_banned' ? '账号已被封禁。' : '账号已注销。';
+    window.location.replace('index.html?notice=' + encodeURIComponent(data.message || fallback));
     return;
   }
   // pong 等其它消息忽略。

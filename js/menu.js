@@ -1,12 +1,18 @@
-import { requireAuth } from './api.js?v=12';
-import { $, initShell } from './ui.js?v=12';
-import { getActiveRoom, readRoomCredential } from './session.js?v=12';
-import { openTutorial } from './tutorial.js?v=12';
+import { requireAuth } from './api.js?v=14';
+import { $, initShell } from './ui.js?v=14';
+import { getActiveRoom, readRoomCredential } from './session.js?v=14';
+import { openTutorial } from './tutorial.js?v=14';
 
 (async () => {
   const account = await requireAuth();
   if (!account) return;
   initShell();
+
+  const adminEntry = $('#menuAdminEntry');
+  if (adminEntry) {
+    if (account.user && account.user.isAdmin) adminEntry.hidden = false;
+    else adminEntry.remove();
+  }
 
   const activeRoom = getActiveRoom();
   if (activeRoom && readRoomCredential(activeRoom)) {

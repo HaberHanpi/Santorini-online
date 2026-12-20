@@ -1,6 +1,6 @@
-import { requireAuth, apiRequest } from './api.js?v=12';
-import { $, escapeHtml, initShell, showToast } from './ui.js?v=12';
-import { t, format, getLanguage } from './i18n.js?v=12';
+import { requireAuth, apiRequest } from './api.js?v=14';
+import { $, escapeHtml, initShell, showToast } from './ui.js?v=14';
+import { t, format, getLanguage } from './i18n.js?v=14';
 
 const CATEGORIES = ['general', 'rules', 'strategy', 'review', 'feedback'];
 const listEl = $('#discussionList');
@@ -27,6 +27,7 @@ let sort = 'active';
 let page = 1;
 let totalPages = 1;
 let loading = false;
+let isAdminUser = false;
 
 function categoryLabel(value) {
   return t(`discussion.category.${value}`);
@@ -63,8 +64,8 @@ function renderList(data) {
   }
   emptyEl.hidden = true;
   listEl.innerHTML = items.map(item => `
-    <a class="discussion-row" href="discussion.html?id=${encodeURIComponent(item.id)}">
-      <div class="discussion-row-main">
+    <article class="discussion-row">
+      <a class="discussion-row-main" href="discussion.html?id=${encodeURIComponent(item.id)}">
         <div class="discussion-row-top">
           <span class="discussion-category" data-category="${escapeHtml(item.category)}">${escapeHtml(categoryLabel(item.category))}</span>
           <h3 class="discussion-row-title">${escapeHtml(item.title)}</h3>
@@ -73,15 +74,19 @@ function renderList(data) {
         <div class="discussion-meta">
           <span class="discussion-mini-avatar" aria-hidden="true">${escapeHtml(initialOf(item.authorName))}</span>
           <span>${escapeHtml(item.authorName)}</span>
+          ${item.authorIsAdmin ? `<span class="admin-tag">${escapeHtml(t('admin.tag'))}</span>` : ''}
           <span>·</span>
           <span>${escapeHtml(formatDate(item.lastActivityAt))}</span>
         </div>
+      </a>
+      <div class="discussion-row-side">
+        <div class="discussion-replies">
+          <strong>${Number(item.replyCount) || 0}</strong>
+          <span>${escapeHtml(t(Number(item.replyCount) === 1 ? 'discussion.replyOne' : 'discussion.replies'))}</span>
+        </div>
+        ${isAdminUser ? `<button class="discussion-admin-delete" type="button" data-delete-id="${encodeURIComponent(item.id)}">${escapeHtml(t('admin.deletePost'))}</button>` : ''}
       </div>
-      <div class="discussion-replies">
-        <strong>${Number(item.replyCount) || 0}</strong>
-        <span>${escapeHtml(t(Number(item.replyCount) === 1 ? 'discussion.replyOne' : 'discussion.replies'))}</span>
-      </div>
-    </a>
+    </article>
   `).join('');
   totalPages = Math.max(1, Number(data.totalPages) || 1);
   page = Math.max(1, Math.min(totalPages, Number(data.page) || 1));
@@ -187,7 +192,25 @@ async function submitDiscussion(event) {
 (async () => {
   const account = await requireAuth();
   if (!account) return;
+  isAdminUser = Boolean(account.user && account.user.isAdmin);
   initShell();
+
+  listEl.addEventListener('click', async event => {
+    const deleteBtn = event.target.closest('[data-delete-id]');
+    if (!deleteBtn || !isAdminUser) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!window.confirm(t('admin.confirmDeletePost'))) return;
+    deleteBtn.disabled = true;
+    try {
+      await apiRequest(`/api/discussions/${encodeURIComponent(deleteBtn.dataset.deleteId)}`, { method: 'DELETE' });
+      showToast(t('admin.deletedPost'));
+      await loadDiscussions();
+    } catch (error) {
+      showListError(error.message || t('admin.actionError'));
+      deleteBtn.disabled = false;
+    }
+  });
 
   navEl.addEventListener('click', event => {
     const button = event.target.closest('button[data-category]');

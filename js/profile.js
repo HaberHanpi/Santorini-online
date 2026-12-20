@@ -1,10 +1,11 @@
 import {
   requireAuth, refreshAccount, getAccount, clearAccountOnly, clearAccountStorage,
   loginUrl, logoutAccount, apiRequest
-} from './api.js?v=12';
-import { $, initShell, initDialogClose, showToast } from './ui.js?v=12';
-import { getActiveRoom, readRoomCredential } from './session.js?v=12';
-import { applyRankBadge, formatRating, getPlayerRank, nextRank } from './ranks.js?v=12';
+} from './api.js?v=14';
+import { $, initShell, initDialogClose, showToast } from './ui.js?v=14';
+import { getActiveRoom, readRoomCredential } from './session.js?v=14';
+import { applyRankBadge, formatRating, getPlayerRank, nextRank } from './ranks.js?v=14';
+import { t } from './i18n.js?v=14';
 
 function render() {
   const user = getAccount() && getAccount().user;
@@ -12,6 +13,20 @@ function render() {
   const initial = (Array.from(user.username.trim())[0] || '玩').toUpperCase();
   $('#profileAvatar').textContent = initial;
   $('#profileName').textContent = user.username;
+  const adminTag = $('#profileAdminTag');
+  if (adminTag) {
+    if (user.isAdmin) {
+      adminTag.hidden = false;
+      adminTag.textContent = t('admin.tag');
+    } else {
+      adminTag.remove();
+    }
+  }
+  const adminLink = $('#profileAdminLink');
+  if (adminLink) {
+    if (user.isAdmin) adminLink.hidden = false;
+    else adminLink.remove();
+  }
   $('#profileRating').textContent = formatRating(user.rating, user.games);
   const rankBadge = $('#profileRankBadge');
   const rank = getPlayerRank(user.rating, user.games);

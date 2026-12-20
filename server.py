@@ -13,6 +13,7 @@ WebSocket 房间、合法走法校验、断线重连与双方确认的再战。
     SANTORINI_DB  本机 SQLite 文件路径，默认 ./santorini.db
     SANTORINI_CLOCK_MS  常规战每人思考时间（毫秒），默认 180000
     SANTORINI_BLITZ_CLOCK_MS  闪电战每人思考时间（毫秒），默认 60000
+    SANTORINI_ADMIN_USERNAMES  管理员用户名列表，英文逗号分隔
     DATABASE_URL  PostgreSQL 连接串；配置后账号与积分存到 Postgres
 """
 
@@ -78,6 +79,11 @@ BLITZ_CLOCK_MS = _env_clock_ms("SANTORINI_BLITZ_CLOCK_MS", 60 * 1000)
 MODE_CONFIG = {
     "standard": {"label": "常规战", "clockMs": STANDARD_CLOCK_MS},
     "blitz": {"label": "闪电战", "clockMs": BLITZ_CLOCK_MS},
+}
+ADMIN_USERNAMES = {
+    name.strip().lower()
+    for name in os.environ.get("SANTORINI_ADMIN_USERNAMES", "").split(",")
+    if name.strip()
 }
 ONLINE_TTL_SECONDS = 90
 DISCUSSION_PAGE_SIZE = 15
@@ -183,7 +189,9 @@ def init_db() -> None:
                 games INTEGER NOT NULL DEFAULT 0,
                 wins INTEGER NOT NULL DEFAULT 0,
                 losses INTEGER NOT NULL DEFAULT 0,
-                created_at BIGINT NOT NULL
+                created_at BIGINT NOT NULL,
+                is_admin INTEGER NOT NULL DEFAULT 0,
+                is_banned INTEGER NOT NULL DEFAULT 0
             )
         """))
         conn.execute(sql_query("""
@@ -222,6 +230,33 @@ def init_db() -> None:
             )
         """))
         conn.execute(sql_query("CREATE INDEX IF NOT EXISTS idx_discussion_replies_thread ON discussion_replies(discussion_id, id)"))
+        # 兼容旧数据库：补充管理员与封禁字段。
+        if IS_POSTGRES:
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned INTEGER NOT NULL DEFAULT 0")
+        else:
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "is_admin" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+            if "is_banned" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0")
+        for admin_key in ADMIN_USERNAMES:
+            conn.execute(
+                sql_query("UPDATE users SET is_admin = 1 WHERE username_key = ?"),
+                (admin_key,),
+            )
+        admin_total = conn.execute(
+            sql_query("SELECT COUNT(*) AS total FROM users WHERE is_admin = 1")
+        ).fetchone()
+        if int(admin_total["total"]) == 0:
+            first_user = conn.execute(
+                sql_query("SELECT id FROM users ORDER BY id ASC LIMIT 1")
+            ).fetchone()
+            if first_user is not None:
+                conn.execute(
+                    sql_query("UPDATE users SET is_admin = 1 WHERE id = ?"),
+                    (int(first_user["id"]),),
+                )
 
 
 def normalize_username(value: object) -> str | None:
@@ -266,6 +301,8 @@ def row_to_user(row) -> dict:
         "games": int(row["games"]),
         "wins": int(row["wins"]),
         "losses": int(row["losses"]),
+        "is_admin": bool(row["is_admin"]),
+        "is_banned": bool(row["is_banned"]),
     }
 
 
@@ -277,6 +314,8 @@ def public_user(user: dict) -> dict:
         "games": user["games"],
         "wins": user["wins"],
         "losses": user["losses"],
+        "isAdmin": bool(user.get("is_admin", False)),
+        "isBanned": bool(user.get("is_banned", False)),
     }
 
 
@@ -297,14 +336,14 @@ def user_for_token(token: object) -> dict | None:
     with db_session() as conn:
         row = conn.execute(
             sql_query("""
-                SELECT u.id, u.username, u.rating, u.games, u.wins, u.losses
+                SELECT u.id, u.username, u.rating, u.games, u.wins, u.losses, u.is_admin, u.is_banned
                 FROM sessions s
                 JOIN users u ON u.id = s.user_id
                 WHERE s.token_hash = ? AND s.expires_at > ?
             """),
             (token_digest(token), int(time.time())),
         ).fetchone()
-    if row is None:
+    if row is None or row["is_banned"]:
         return None
     user = row_to_user(row)
     touch_online_user(user["id"])
@@ -335,6 +374,14 @@ def register_account(data: dict) -> tuple[int, dict]:
                 """),
                 (username, username.lower(), hashed, salt, START_RATING, now),
             )
+            admin_total = conn.execute(
+                sql_query("SELECT COUNT(*) AS total FROM users WHERE is_admin = 1")
+            ).fetchone()
+            if int(admin_total["total"]) == 0 or username.lower() in ADMIN_USERNAMES:
+                conn.execute(
+                    sql_query("UPDATE users SET is_admin = 1 WHERE username_key = ?"),
+                    (username.lower(),),
+                )
             row = conn.execute(sql_query("SELECT * FROM users WHERE username_key = ?"), (username.lower(),)).fetchone()
             user = row_to_user(row)
             token = issue_session(conn, user["id"])
@@ -342,7 +389,7 @@ def register_account(data: dict) -> tuple[int, dict]:
         if is_unique_violation(exc):
             raise ApiError(409, "该用户名已被注册，换一个试试。") from exc
         raise
-    return 201, {"ok": True, "token": token, "user": user}
+    return 201, {"ok": True, "token": token, "user": public_user(user)}
 
 
 def login_account(data: dict) -> tuple[int, dict]:
@@ -355,9 +402,17 @@ def login_account(data: dict) -> tuple[int, dict]:
         row = conn.execute(sql_query("SELECT * FROM users WHERE username_key = ?"), (username_key,)).fetchone()
         if row is None or not verify_password(raw_password, row["salt"], row["password_hash"]):
             raise ApiError(401, "用户名或密码不正确。")
+        if row["is_banned"]:
+            raise ApiError(403, "该账号已被封禁。")
+        if username_key in ADMIN_USERNAMES and not row["is_admin"]:
+            conn.execute(
+                sql_query("UPDATE users SET is_admin = 1 WHERE id = ?"),
+                (int(row["id"]),),
+            )
+            row = conn.execute(sql_query("SELECT * FROM users WHERE id = ?"), (int(row["id"]),)).fetchone()
         user = row_to_user(row)
         token = issue_session(conn, user["id"])
-    return 200, {"ok": True, "token": token, "user": user}
+    return 200, {"ok": True, "token": token, "user": public_user(user)}
 
 
 def revoke_session(token: object) -> None:
@@ -394,9 +449,9 @@ def delete_account(user_id: int, password: object) -> tuple[int, dict]:
 def fetch_leaderboard() -> list[dict]:
     with db_session() as conn:
         rows = conn.execute(sql_query("""
-            SELECT username, rating, games, wins, losses
+            SELECT username, rating, games, wins, losses, is_admin
             FROM users
-            WHERE games > 0
+            WHERE games > 0 AND is_banned = 0
             ORDER BY rating DESC, games DESC, wins DESC, username_key ASC
             LIMIT 50
         """)).fetchall()
@@ -408,6 +463,7 @@ def fetch_leaderboard() -> list[dict]:
             "games": int(row["games"]),
             "wins": int(row["wins"]),
             "losses": int(row["losses"]),
+            "isAdmin": bool(row["is_admin"]),
         }
         for index, row in enumerate(rows)
     ]
@@ -427,6 +483,7 @@ def discussion_public(row, include_body: bool = True) -> dict:
         "id": int(row["id"]),
         "authorId": int(row["author_id"]) if row["author_id"] is not None else None,
         "authorName": row["author_name"],
+        "authorIsAdmin": bool(row["author_is_admin"]),
         "category": row["category"],
         "title": row["title"],
         "createdAt": int(row["created_at"]),
@@ -446,20 +503,22 @@ def fetch_discussions(category: str, sort: str, page: int) -> dict:
     where = ""
     params: list = []
     if category != "all":
-        where = "WHERE category = ?"
+        where = "WHERE d.category = ?"
         params.append(category)
-    order = "last_activity_at DESC, updated_at DESC, reply_count DESC, id DESC" if sort == "active" else "created_at DESC, id DESC"
+    order = "d.last_activity_at DESC, d.updated_at DESC, d.reply_count DESC, d.id DESC" if sort == "active" else "d.created_at DESC, d.id DESC"
     with db_session() as conn:
         total_row = conn.execute(
-            sql_query(f"SELECT COUNT(*) AS total FROM discussions {where}"), tuple(params)
+            sql_query(f"SELECT COUNT(*) AS total FROM discussions d {where}"), tuple(params)
         ).fetchone()
         total = int(total_row["total"]) if total_row is not None else 0
         offset = (page - 1) * DISCUSSION_PAGE_SIZE
         rows = conn.execute(
             sql_query(f"""
-                SELECT id, author_id, author_name, category, title, body,
-                       created_at, updated_at, reply_count, last_activity_at
-                FROM discussions
+                SELECT d.id, d.author_id, d.author_name, d.category, d.title, d.body,
+                       d.created_at, d.updated_at, d.reply_count, d.last_activity_at,
+                       COALESCE(u.is_admin, 0) AS author_is_admin
+                FROM discussions d
+                LEFT JOIN users u ON u.id = d.author_id
                 {where}
                 ORDER BY {order}
                 LIMIT ? OFFSET ?
@@ -482,9 +541,12 @@ def fetch_discussion(discussion_id: int) -> dict:
     with db_session() as conn:
         row = conn.execute(
             sql_query("""
-                SELECT id, author_id, author_name, category, title, body,
-                       created_at, updated_at, reply_count, last_activity_at
-                FROM discussions WHERE id = ?
+                SELECT d.id, d.author_id, d.author_name, d.category, d.title, d.body,
+                       d.created_at, d.updated_at, d.reply_count, d.last_activity_at,
+                       COALESCE(u.is_admin, 0) AS author_is_admin
+                FROM discussions d
+                LEFT JOIN users u ON u.id = d.author_id
+                WHERE d.id = ?
             """),
             (discussion_id,),
         ).fetchone()
@@ -492,10 +554,12 @@ def fetch_discussion(discussion_id: int) -> dict:
             raise ApiError(404, "讨论不存在或已删除。")
         replies = conn.execute(
             sql_query("""
-                SELECT id, author_id, author_name, body, created_at
-                FROM discussion_replies
-                WHERE discussion_id = ?
-                ORDER BY id ASC
+                SELECT r.id, r.author_id, r.author_name, r.body, r.created_at,
+                       COALESCE(u.is_admin, 0) AS author_is_admin
+                FROM discussion_replies r
+                LEFT JOIN users u ON u.id = r.author_id
+                WHERE r.discussion_id = ?
+                ORDER BY r.id ASC
             """),
             (discussion_id,),
         ).fetchall()
@@ -505,6 +569,7 @@ def fetch_discussion(discussion_id: int) -> dict:
             "id": int(reply["id"]),
             "authorId": int(reply["author_id"]) if reply["author_id"] is not None else None,
             "authorName": reply["author_name"],
+            "authorIsAdmin": bool(reply["author_is_admin"]),
             "body": reply["body"],
             "createdAt": int(reply["created_at"]),
         }
@@ -1101,8 +1166,15 @@ def safe_send(ws: "GameSocket | None", payload: dict) -> bool:
         return False
 
 
-def evict_account_connections(user_id: int) -> None:
-    """账号注销后清理该账号的排队项和房间，并通知同一房间的对手。"""
+def evict_account_connections(
+    user_id: int,
+    notice_type: str = "account_deleted",
+    message: str = "账号已注销。",
+    close_code: int = 4003,
+    reason: str = "Account deleted",
+    opponent_message: str = "对手已注销账号，房间已关闭。",
+) -> None:
+    """清理该账号的排队项和房间，并通知同一房间的对手。"""
     queue_removed = False
     for entry in list(MATCH_QUEUE):
         if entry["user"]["id"] != user_id:
@@ -1110,9 +1182,9 @@ def evict_account_connections(user_id: int) -> None:
         MATCH_QUEUE.remove(entry)
         queue_removed = True
         ws = entry["ws"]
-        safe_send(ws, {"type": "account_deleted", "message": "账号已注销。"})
+        safe_send(ws, {"type": notice_type, "message": message})
         try:
-            ws.close(code=4003, reason="Account deleted")
+            ws.close(code=close_code, reason=reason)
         except Exception:  # noqa: BLE001
             pass
     if queue_removed:
@@ -1131,9 +1203,9 @@ def evict_account_connections(user_id: int) -> None:
                 continue
             is_deleted_account = seat.get("user_id") == user_id
             if is_deleted_account:
-                safe_send(ws, {"type": "account_deleted", "message": "账号已注销。"})
+                safe_send(ws, {"type": notice_type, "message": message})
             else:
-                safe_send(ws, {"type": "room_closed", "message": "对手已注销账号，房间已关闭。"})
+                safe_send(ws, {"type": "room_closed", "message": opponent_message})
             # 先解除房间绑定，避免随后的 on_close 再次操作已删除的房间或重复广播。
             if getattr(ws, "room_code", None) == code:
                 ws.room_code = None
@@ -1142,7 +1214,7 @@ def evict_account_connections(user_id: int) -> None:
                 ws.account = None
             if is_deleted_account:
                 try:
-                    ws.close(code=4003, reason="Account deleted")
+                    ws.close(code=close_code, reason=reason)
                 except Exception:  # noqa: BLE001
                     pass
             seat["ws"] = None
@@ -1740,7 +1812,7 @@ class IndexHandler(tornado.web.RequestHandler):
 ALLOWED_PAGES = {
     "index.html", "menu.html", "profile.html", "modes.html",
     "online.html", "leaderboard.html", "game.html",
-    "discussions.html", "discussion.html",
+    "discussions.html", "discussion.html", "admin.html",
 }
 
 
@@ -1830,6 +1902,12 @@ class ApiHandler(tornado.web.RequestHandler):
             raise ApiError(401, "请先登录账号。")
         return user
 
+    def require_admin(self) -> dict:
+        user = self.require_user()
+        if not user.get("is_admin"):
+            raise ApiError(403, "需要管理员权限。")
+        return user
+
 
 class RegisterHandler(ApiHandler):
     def post(self) -> None:
@@ -1869,7 +1947,7 @@ class MeHandler(ApiHandler):
     def get(self) -> None:
         def action():
             user = self.require_user()
-            return 200, {"ok": True, "user": user}
+            return 200, {"ok": True, "user": public_user(user)}
         self.execute_api(action)
 
 
@@ -1893,6 +1971,117 @@ class StatsHandler(ApiHandler):
                 user_for_token(token)
             return 200, {"ok": True, **online_stats()}
         self.execute_api(action)
+
+
+def admin_user_json(row) -> dict:
+    return {
+        "id": int(row["id"]),
+        "username": row["username"],
+        "rating": int(row["rating"]),
+        "games": int(row["games"]),
+        "wins": int(row["wins"]),
+        "losses": int(row["losses"]),
+        "isAdmin": bool(row["is_admin"]),
+        "isBanned": bool(row["is_banned"]),
+        "createdAt": int(row["created_at"]),
+    }
+
+
+def admin_list_users(search: str) -> list[dict]:
+    term = f"%{search.strip().lower()}%"
+    with db_session() as conn:
+        rows = conn.execute(
+            sql_query("""
+                SELECT id, username, rating, games, wins, losses, created_at, is_admin, is_banned
+                FROM users
+                WHERE LOWER(username) LIKE ?
+                ORDER BY is_admin DESC, id ASC
+                LIMIT 500
+            """),
+            (term,),
+        ).fetchall()
+    return [admin_user_json(row) for row in rows]
+
+
+def admin_set_banned(admin: dict, target_id: int, banned: object) -> tuple[int, dict]:
+    if not isinstance(banned, bool):
+        raise ApiError(400, "封禁参数不正确。")
+    if target_id == admin["id"] and banned:
+        raise ApiError(400, "请勿封禁自己的账号。")
+    with db_session() as conn:
+        row = conn.execute(sql_query("SELECT * FROM users WHERE id = ?"), (target_id,)).fetchone()
+        if row is None:
+            raise ApiError(404, "账号不存在。")
+        conn.execute(
+            sql_query("UPDATE users SET is_banned = ? WHERE id = ?"),
+            (1 if banned else 0, target_id),
+        )
+        if banned:
+            conn.execute(sql_query("DELETE FROM sessions WHERE user_id = ?"), (target_id,))
+        updated = conn.execute(sql_query("SELECT * FROM users WHERE id = ?"), (target_id,)).fetchone()
+    if banned:
+        try:
+            evict_account_connections(
+                target_id,
+                notice_type="account_banned",
+                message="账号已被封禁。",
+                close_code=4004,
+                reason="Account banned",
+                opponent_message="对手账号已被封禁，房间已关闭。",
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("清理被封禁账号的连接失败")
+    return 200, {"ok": True, "user": admin_user_json(updated)}
+
+
+def admin_set_admin(admin: dict, target_id: int, make_admin: object) -> tuple[int, dict]:
+    if not isinstance(make_admin, bool):
+        raise ApiError(400, "管理员参数不正确。")
+    if target_id == admin["id"]:
+        raise ApiError(400, "请让另一位管理员调整你的管理员权限。")
+    with db_session() as conn:
+        row = conn.execute(sql_query("SELECT * FROM users WHERE id = ?"), (target_id,)).fetchone()
+        if row is None:
+            raise ApiError(404, "账号不存在。")
+        conn.execute(
+            sql_query("UPDATE users SET is_admin = ? WHERE id = ?"),
+            (1 if make_admin else 0, target_id),
+        )
+        updated = conn.execute(sql_query("SELECT * FROM users WHERE id = ?"), (target_id,)).fetchone()
+    return 200, {"ok": True, "user": admin_user_json(updated)}
+
+
+class AdminUsersHandler(ApiHandler):
+    def get(self) -> None:
+        def action():
+            self.require_admin()
+            search = self.get_argument("search", "")
+            return 200, {"ok": True, "users": admin_list_users(search)}
+        self.execute_api(action)
+
+
+def parse_user_id(value: str) -> int:
+    try:
+        user_id = int(value)
+    except (TypeError, ValueError):
+        raise ApiError(404, "账号不存在。")
+    if user_id <= 0:
+        raise ApiError(404, "账号不存在。")
+    return user_id
+
+
+class AdminUserActionHandler(ApiHandler):
+    def post(self, user_id: str, action: str) -> None:
+        def run():
+            admin = self.require_admin()
+            target_id = parse_user_id(user_id)
+            data = self.read_json()
+            if action == "ban":
+                return admin_set_banned(admin, target_id, data.get("banned"))
+            if action == "admin":
+                return admin_set_admin(admin, target_id, data.get("admin"))
+            raise ApiError(404, "未知的管理操作。")
+        self.execute_api(run)
 
 
 def parse_discussion_id(value: str) -> int:
@@ -1935,6 +2124,23 @@ class DiscussionDetailHandler(ApiHandler):
             return 200, {"ok": True, "discussion": fetch_discussion(parse_discussion_id(discussion_id))}
         self.execute_api(action)
 
+    def delete(self, discussion_id: str) -> None:
+        def action():
+            self.require_admin()
+            target_id = parse_discussion_id(discussion_id)
+            with db_session() as conn:
+                exists = conn.execute(
+                    sql_query("SELECT id FROM discussions WHERE id = ?"), (target_id,)
+                ).fetchone()
+                if exists is None:
+                    raise ApiError(404, "讨论不存在或已删除。")
+                conn.execute(
+                    sql_query("DELETE FROM discussion_replies WHERE discussion_id = ?"), (target_id,)
+                )
+                conn.execute(sql_query("DELETE FROM discussions WHERE id = ?"), (target_id,))
+            return 200, {"ok": True, "id": target_id}
+        self.execute_api(action)
+
 
 class DiscussionRepliesHandler(ApiHandler):
     def post(self, discussion_id: str) -> None:
@@ -1951,7 +2157,7 @@ def make_app() -> tornado.web.Application:
     return tornado.web.Application(
         [
             (r"/", IndexHandler),
-            (r"/(index\.html|menu\.html|profile\.html|modes\.html|online\.html|leaderboard\.html|game\.html|discussions\.html|discussion\.html)", PageHandler),
+            (r"/(index\.html|menu\.html|profile\.html|modes\.html|online\.html|leaderboard\.html|game\.html|discussions\.html|discussion\.html|admin\.html)", PageHandler),
             (r"/css/(.*)", StaticAssetHandler, {"path": str(BASE_DIR / "css")}),
             (r"/js/(.*)", StaticAssetHandler, {"path": str(BASE_DIR / "js")}),
             (r"/ws", GameSocket),
@@ -1966,6 +2172,8 @@ def make_app() -> tornado.web.Application:
             (r"/api/discussions", DiscussionsHandler),
             (r"/api/discussions/([0-9]+)", DiscussionDetailHandler),
             (r"/api/discussions/([0-9]+)/replies", DiscussionRepliesHandler),
+            (r"/api/admin/users", AdminUsersHandler),
+            (r"/api/admin/users/([0-9]+)/(ban|admin)", AdminUserActionHandler),
         ],
         websocket_ping_interval=20,
         websocket_ping_timeout=30,

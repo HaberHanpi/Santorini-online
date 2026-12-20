@@ -343,7 +343,18 @@ export const EN_TEXT = {
   '回复长度需为 2–2000 个字符。': 'Reply must be 2–2000 characters.',
   '交流规则、策略、对局复盘与站点建议': 'Discuss rules, strategy, game reviews, and site suggestions',
   '查看用户名、Elo 评分与对局战绩': 'View your username, Elo rating, and match record',
-  '查看 Elo 天梯排名与胜负记录': 'View Elo rankings and win/loss records'
+  '查看 Elo 天梯排名与胜负记录': 'View Elo rankings and win/loss records',
+  '管理员': 'Admin',
+  '管理后台': 'Admin Panel',
+  '管理用户账号：封禁账号、解封账号、授予或取消管理员权限。': 'Manage accounts: ban or unban users and grant or remove admin access.',
+  '搜索用户名…': 'Search usernames…',
+  '正在加载用户…': 'Loading users…',
+  '没有找到用户。': 'No users found.',
+  '管理用户、封禁账号与管理员权限': 'Manage users, bans, and admin access',
+  '账号已被封禁。': 'This account has been banned.',
+  '该账号已被封禁。': 'This account has been banned.',
+  '对手账号已被封禁，房间已关闭。': "Your opponent's account has been banned. The room has been closed.",
+  '需要管理员权限。': 'Admin access required.'
 };
 
 export const EN_PATTERNS = [

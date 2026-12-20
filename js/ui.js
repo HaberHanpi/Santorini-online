@@ -1,8 +1,8 @@
-import './i18n.js?v=12';
-import { getAccount } from './api.js?v=12';
-import { consumeFlash } from './session.js?v=12';
-import { initPresence } from './presence.js?v=12';
-import { formatRating } from './ranks.js?v=12';
+import { t } from './i18n.js?v=14';
+import { getAccount } from './api.js?v=14';
+import { consumeFlash } from './session.js?v=14';
+import { initPresence } from './presence.js?v=14';
+import { formatRating } from './ranks.js?v=14';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -29,7 +29,15 @@ export function applyHeaderAccount() {
   const user = account && account.user;
   const initial = user ? (Array.from(user.username.trim())[0] || '玩').toUpperCase() : '玩';
   document.querySelectorAll('[data-user-initial]').forEach(el => { el.textContent = initial; });
-  document.querySelectorAll('[data-user-name]').forEach(el => { el.textContent = user ? user.username : '未登录'; });
+  document.querySelectorAll('[data-user-name]').forEach(el => {
+    el.textContent = user ? user.username : '未登录';
+    if (user && user.isAdmin) {
+      const tag = document.createElement('span');
+      tag.className = 'admin-tag';
+      tag.textContent = t('admin.tag');
+      el.appendChild(tag);
+    }
+  });
   document.querySelectorAll('[data-user-rating]').forEach(el => {
     el.textContent = user ? `${formatRating(user.rating, user.games)} 分` : '';
   });

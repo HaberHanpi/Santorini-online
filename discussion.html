@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <title data-i18n="title.discussion">圣托里尼 · 讨论</title>
-  <link rel="stylesheet" href="css/base.css?v=12">
-  <link rel="stylesheet" href="css/pages.css?v=12">
-  <link rel="stylesheet" href="css/discussions.css?v=12">
-  <link rel="stylesheet" href="css/responsive.css?v=12">
+  <link rel="stylesheet" href="css/base.css?v=14">
+  <link rel="stylesheet" href="css/pages.css?v=14">
+  <link rel="stylesheet" href="css/discussions.css?v=14">
+  <link rel="stylesheet" href="css/responsive.css?v=14">
 </head>
 <body>
 <div class="app page-app">
@@ -53,11 +53,13 @@
       <article class="panel discussion-thread-card" aria-label="讨论正文">
         <div class="discussion-thread-head">
           <span class="discussion-category" id="threadCategory" data-category="general">综合讨论</span>
+          <button class="discussion-admin-delete" id="threadDeleteBtn" type="button" hidden>删除帖子</button>
         </div>
         <h1 class="discussion-thread-title" id="threadTitle"></h1>
         <div class="discussion-thread-meta">
           <span class="discussion-mini-avatar" id="threadAvatar" aria-hidden="true">?</span>
           <span class="discussion-reply-author" id="threadAuthor"></span>
+          <span class="admin-tag" id="threadAuthorAdminTag" hidden>管理员</span>
           <span>·</span>
           <span id="threadTime"></span>
           <span>·</span>
@@ -90,6 +92,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="js/discussion.js?v=12"></script>
+<script type="module" src="js/discussion.js?v=14"></script>
 </body>
 </html>

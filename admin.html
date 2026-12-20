@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title data-i18n="title.admin">圣托里尼 · 管理后台</title>
+  <script>
+    try {
+      const stored = JSON.parse(localStorage.getItem('santorini-account-v1') || 'null');
+      if (!stored || !stored.user || !stored.user.isAdmin) location.replace('menu.html');
+    } catch (_) {
+      location.replace('menu.html');
+    }
+  </script>
+  <link rel="stylesheet" href="css/base.css?v=14">
+  <link rel="stylesheet" href="css/pages.css?v=14">
+  <link rel="stylesheet" href="css/discussions.css?v=14">
+  <link rel="stylesheet" href="css/admin.css?v=14">
+  <link rel="stylesheet" href="css/responsive.css?v=14">
+</head>
+<body>
+<div class="app page-app" id="adminApp" hidden>
+  <header class="topbar page-topbar">
+    <a class="brand brand-link" href="menu.html" aria-label="返回主菜单">
+      <svg class="brand-mark" viewBox="0 0 56 56" aria-hidden="true">
+        <defs>
+          <linearGradient id="brandBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#43b7d5"/>
+            <stop offset="1" stop-color="#084967"/>
+          </linearGradient>
+        </defs>
+        <rect width="56" height="56" rx="17" fill="url(#brandBg)"/>
+        <path d="M8 43h40" stroke="#f5d48c" stroke-width="2" stroke-linecap="round" opacity=".92"/>
+        <path d="M16 36V25.5C16 20.3 20.3 16 25.5 16h5C35.7 16 40 20.3 40 25.5V36" fill="#fffdf7"/>
+        <path d="M22 36V25.5c0-2.2 1.8-4 4-4h4c2.2 0 4 1.8 4 4V36" fill="#e7f6fa"/>
+        <path d="M28 16v-5" stroke="#fffdf7" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="28" cy="10" r="2.2" fill="#f3cb77"/>
+        <path d="M12 36h32" stroke="#fffdf7" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
+      <div class="brand-copy">
+        <p class="kicker" data-i18n="brand.kicker">AEGEAN DUEL · 双人对弈</p>
+        <h1 data-i18n="brand.name">圣托里尼</h1>
+        <p class="brand-sub" data-i18n="brand.sub">五路棋盘 · 建塔登顶</p>
+      </div>
+    </a>
+    <a class="user-chip" href="profile.html" data-user-chip aria-label="查看我的账号">
+      <span class="user-chip-avatar" data-user-initial>玩</span>
+      <span class="user-chip-copy">
+        <strong data-user-name>玩家</strong>
+        <small data-user-rating>1200 分</small>
+      </span>
+    </a>
+  </header>
+
+  <main class="page-main">
+    <a class="back-link" href="menu.html">← 返回主菜单</a>
+    <div class="page-head">
+      <p class="eyebrow" data-i18n="eyebrow.admin">ADMIN · 管理后台</p>
+      <h2 class="page-title">管理后台</h2>
+      <p class="page-lead">管理用户账号：封禁账号、解封账号、授予或取消管理员权限。</p>
+    </div>
+
+    <section class="panel admin-panel" aria-label="用户管理">
+      <div class="admin-toolbar">
+        <input class="discussion-input admin-search" id="adminSearchInput" type="search" maxlength="32" autocomplete="off" placeholder="搜索用户名…">
+        <button class="btn btn-gold" id="adminRefreshBtn" type="button">刷新</button>
+      </div>
+      <p class="lobby-error" id="adminError" role="alert" hidden></p>
+      <div class="discussion-loading" id="adminLoading">正在加载用户…</div>
+      <div class="discussion-empty" id="adminEmpty" hidden>没有找到用户。</div>
+      <div class="admin-user-list" id="adminUserList"></div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/admin.js?v=14"></script>
+</body>
+</html>

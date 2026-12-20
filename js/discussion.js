@@ -1,6 +1,6 @@
-import { requireAuth, apiRequest } from './api.js?v=12';
-import { $, escapeHtml, initShell, showToast } from './ui.js?v=12';
-import { t, format, getLanguage } from './i18n.js?v=12';
+import { requireAuth, apiRequest } from './api.js?v=14';
+import { $, escapeHtml, initShell, showToast } from './ui.js?v=14';
+import { t, format, getLanguage } from './i18n.js?v=14';
 
 const params = new URLSearchParams(window.location.search);
 const discussionId = params.get('id');
@@ -11,6 +11,8 @@ const threadCategoryEl = $('#threadCategory');
 const threadTitleEl = $('#threadTitle');
 const threadAvatarEl = $('#threadAvatar');
 const threadAuthorEl = $('#threadAuthor');
+const threadAuthorAdminTag = $('#threadAuthorAdminTag');
+const threadDeleteBtn = $('#threadDeleteBtn');
 const threadTimeEl = $('#threadTime');
 const threadReplyMetaEl = $('#threadReplyMeta');
 const threadBodyEl = $('#threadBody');
@@ -24,6 +26,7 @@ const replySubmitBtn = $('#replySubmitBtn');
 
 let currentDiscussion = null;
 let submitting = false;
+let isAdminUser = false;
 
 function categoryLabel(value) {
   return t(`discussion.category.${value}`);
@@ -60,6 +63,11 @@ function renderDiscussion(discussion) {
   threadTitleEl.textContent = discussion.title;
   threadAvatarEl.textContent = initialOf(discussion.authorName);
   threadAuthorEl.textContent = discussion.authorName;
+  if (threadAuthorAdminTag) {
+    threadAuthorAdminTag.hidden = !discussion.authorIsAdmin;
+    if (discussion.authorIsAdmin) threadAuthorAdminTag.textContent = t('admin.tag');
+  }
+  if (threadDeleteBtn) threadDeleteBtn.hidden = !isAdminUser;
   threadTimeEl.textContent = formatDate(discussion.createdAt);
   threadBodyEl.textContent = discussion.body;
   const replies = Array.isArray(discussion.replies) ? discussion.replies : [];
@@ -80,6 +88,7 @@ function renderDiscussion(discussion) {
         <div class="discussion-reply-top">
           <span class="discussion-mini-avatar" aria-hidden="true">${escapeHtml(initialOf(reply.authorName))}</span>
           <span class="discussion-reply-author">${escapeHtml(reply.authorName)}</span>
+          ${reply.authorIsAdmin ? `<span class="admin-tag">${escapeHtml(t('admin.tag'))}</span>` : ''}
           ${isOp ? `<span class="discussion-op-tag">${escapeHtml(t('discussion.op'))}</span>` : ''}
           <span>${escapeHtml(formatDate(reply.createdAt))}</span>
           <span class="discussion-floor">#${index + 1}</span>
@@ -137,11 +146,27 @@ async function submitReply(event) {
 (async () => {
   const account = await requireAuth();
   if (!account) return;
+  isAdminUser = Boolean(account.user && account.user.isAdmin);
   initShell();
 
   if (!discussionId || !/^[0-9]+$/.test(discussionId)) {
     window.location.replace('discussions.html');
     return;
+  }
+
+  if (threadDeleteBtn) {
+    threadDeleteBtn.addEventListener('click', async () => {
+      if (!isAdminUser) return;
+      if (!window.confirm(t('admin.confirmDeletePost'))) return;
+      threadDeleteBtn.disabled = true;
+      try {
+        await apiRequest(`/api/discussions/${encodeURIComponent(discussionId)}`, { method: 'DELETE' });
+        window.location.replace('discussions.html');
+      } catch (error) {
+        showLoadError(error.message || t('admin.actionError'));
+        threadDeleteBtn.disabled = false;
+      }
+    });
   }
 
   replyForm.addEventListener('submit', submitReply);

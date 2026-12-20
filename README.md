@@ -18,6 +18,7 @@
 - `game.html`：对局页。`game.html?mode=local` 为单机，`game.html?room=房间号` 为联机。
 - `discussions.html`：讨论区列表，支持分区、活跃/最新排序、分页和发起讨论弹窗。
 - `discussion.html?id=帖子编号`：帖子详情与回复区。
+- `admin.html`：管理员后台（仅管理员可见），可管理用户、封禁/解封账号、授予/取消管理员权限。
 - 未登录时访问任一内页会跳转到登录页，登录后自动回到原页面；刷新页面会重新校验登录状态。
 - 登录会话保存在 `localStorage`；房间重连令牌与当前房间号保存在 `sessionStorage`；单机棋局存档保存在当前标签页的 `sessionStorage`。
 - 对局中点击顶部「菜单」会返回 `menu.html`。单机棋局会自动保存，稍后从「模式 → 单机对战」可继续；联机对局中途返回主菜单会暂时断开实时连接，但房间和座位会保留，可在联机大厅点击「继续对局」。只有点击对局页的「退出房间」才会结束联机房间。
@@ -30,6 +31,19 @@
 - 登录玩家可以发帖和回复；发帖正文与回复按纯文本保存并转义展示，保留换行。
 - 讨论与回复保存在同一个账号数据库中（SQLite 或 PostgreSQL）；账号注销后，其发帖与回复保留并匿名显示为「已注销用户」。
 - 接口：`GET/POST /api/discussions`、`GET /api/discussions/<id>`、`POST /api/discussions/<id>/replies`。
+
+## 管理员制度
+
+- **初始管理员**：数据库里没有任何管理员时，最早注册的账号会自动成为管理员（全新部署时即第一个注册的账号）。已有数据库首次更新后，如果没有管理员，也会把最早注册的账号设为管理员。
+- **指定管理员**：可在环境变量 `SANTORINI_ADMIN_USERNAMES` 中填写管理员用户名（英文逗号分隔），启动后自动授予管理员权限；这些用户名注册时也会直接成为管理员。
+- **身份标签**：管理员的名字后面会显示金色「管理员 / Admin」标签，出现在顶部账号栏、个人资料页、排行榜、讨论区作者和回复作者位置。
+- **管理后台**：管理员在主菜单看到「管理后台」入口，也可以从个人资料页进入。支持：
+  - 搜索用户并查看 rating、对局数、注册时间。
+  - 封禁 / 解封账号。封禁会立即失效全部登录会话、断开联机房间与匹配队列，并把对手房间关闭；被封禁账号不可登录，也不会出现在排行榜中。
+  - 授予 / 取消其他用户的管理员权限。
+  - 管理员不可封禁自己，也不可修改自己的管理员权限，避免误操作导致后台失去管理员。
+- **删除帖子**：管理员可在讨论区列表和帖子详情页删除任意帖子（同时删除其回复）；普通用户看不到删除按钮，接口也会返回 403。
+- 普通用户没有管理员入口和后台权限，相关接口全部由服务端校验管理员身份。
 
 ## 新手教程
 
@@ -149,7 +163,7 @@ Render 免费 Web Service 的文件系统是临时的：本地 SQLite 的改动�
 
 Zeabur 已公告将于 2026-12-31 停止运营。Hugging Face 对国内部分网络的注册请求会返回 418（被区域或反机器人策略拦截），因此国内用户可以使用魔搭创空间（ModelScope Studio）的 Docker 创空间：平台在国内可直接访问，创建和使用无需信用卡，只要求绑定阿里云账号并完成实名认证。数据可以使用创空间自带的 `/mnt/workspace` 持久卷保存 SQLite，也可以接入 Neon 免费 PostgreSQL。
 
-1. 项目根目录已经提供适用于魔搭的 `Dockerfile`：Python 3.10、监听 0.0.0.0:7860，并复制所有页面、`css/` 和 `js/`。每次修改代码后，把完整项目上传到 GitHub 仓库保存版本：`index.html`、`menu.html`、`profile.html`、`modes.html`、`online.html`、`leaderboard.html`、`game.html`、`discussions.html`、`discussion.html`、`css/`、`js/`、`server.py`、`requirements.txt`、`Dockerfile`。
+1. 项目根目录已经提供适用于魔搭的 `Dockerfile`：Python 3.10、监听 0.0.0.0:7860，并复制所有页面、`css/` 和 `js/`。每次修改代码后，把完整项目上传到 GitHub 仓库保存版本：`index.html`、`menu.html`、`profile.html`、`modes.html`、`online.html`、`leaderboard.html`、`game.html`、`discussions.html`、`discussion.html`、`admin.html`、`css/`、`js/`、`server.py`、`requirements.txt`、`Dockerfile`。
 2. 打开 <https://modelscope.cn/studios/create>，登录魔搭账号；按页面提示绑定阿里云账号并完成实名认证。
 3. 创建创空间时 SDK 选择 **Docker**，可见性选择 **公开**，名称可填 `santorini-online`。
 4. 进入创空间的 **空间文件**，点击 **添加文件 → 上传文件**，上传 `Dockerfile`、`server.py`、`requirements.txt`、7 个 HTML 页面，以及 `css`、`js` 两个文件夹，提交到 `master` 分支。创空间自带的 `README.md` 保留即可，项目的 GitHub 版 `README.md` 不用上传到这里。
@@ -180,6 +194,7 @@ Zeabur 已公告将于 2026-12-31 停止运营。Hugging Face 对国内部分网
 - **Railway / Fly.io / 自己的 VPS**：安装依赖后运行 `python server.py`；建议同样配置 `DATABASE_URL`，或者给实例挂载持久磁盘并备份 `santorini.db`。
 - 服务端读取 `PORT`（默认 8765）与 `HOST`（默认 `0.0.0.0`），HTTPS 下前端会自动使用 `wss://`。
 - `SANTORINI_CLOCK_MS` 可覆盖常规战每人的思考时间（毫秒），默认 `180000`（3 分钟）；`SANTORINI_BLITZ_CLOCK_MS` 可覆盖闪电战每人的思考时间，默认 `60000`（1 分钟）。这些变量主要用于本地测试，正式对局保持默认值即可。
+- `SANTORINI_ADMIN_USERNAMES` 可设置管理员用户名列表（英文逗号分隔）；没有管理员时会自动把最早注册的账号设为管理员。
 - 当前房间状态仍在单个进程内存中，适合小规模亲友局；大量并发或跨实例扩容时，需要把房间状态迁移到 Redis 并用 Pub/Sub 广播。
 
 ## 操作与规则
@@ -214,6 +229,9 @@ Zeabur 已公告将于 2026-12-31 停止运营。Hugging Face 对国内部分网
 | `css/discussions.css` | 讨论区页面与表单样式 |
 | `js/discussions.js` | 讨论区列表与发帖逻辑 |
 | `js/discussion.js` | 帖子详情与回复逻辑 |
+| `admin.html` | 管理员后台页面 |
+| `css/admin.css` | 管理员后台样式 |
+| `js/admin.js` | 管理员后台用户管理、封禁与授权逻辑 |
 | `leaderboard.html` | Elo 排行榜页面 |
 | `game.html` | 对局页面，支持单机与联机 |
 | `css/base.css` | 设计变量、重置、顶部栏、账号表单、弹窗、提示等通用样式 |
