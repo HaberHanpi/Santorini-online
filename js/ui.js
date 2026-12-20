@@ -1,5 +1,6 @@
-import { getAccount } from './api.js';
-import { consumeFlash } from './session.js';
+import { getAccount } from './api.js?v=5';
+import { consumeFlash } from './session.js?v=5';
+import { initPresence } from './presence.js?v=5';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -59,4 +60,5 @@ export function initDialogClose() {
 export function initShell() {
   applyHeaderAccount();
   initFlashToast();
+  initPresence();
 }

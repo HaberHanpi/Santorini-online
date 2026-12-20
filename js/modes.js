@@ -1,6 +1,6 @@
-import { requireAuth } from './api.js';
-import { $, initShell } from './ui.js';
-import { getActiveRoom, readRoomCredential } from './session.js';
+import { requireAuth } from './api.js?v=5';
+import { $, initShell } from './ui.js?v=5';
+import { getActiveRoom, readRoomCredential } from './session.js?v=5';
 
 (async () => {
   const account = await requireAuth();

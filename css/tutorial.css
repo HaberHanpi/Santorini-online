@@ -152,6 +152,37 @@ dialog.tutorial-dialog {
 }
 .tutorial-foot .btn { min-width: 190px; }
 
+.tutorial-fab {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 46px);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 15px;
+  border: 1px solid rgba(255, 225, 168, .35);
+  border-radius: 999px;
+  background: linear-gradient(145deg, #0e6a89 0%, #083d58 100%);
+  color: #fff8ea;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  box-shadow: 0 12px 28px rgba(0, 12, 24, .34), inset 0 1px 0 rgba(255, 255, 255, .2);
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.tutorial-fab:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 225, 168, .65);
+  box-shadow: 0 16px 32px rgba(0, 12, 24, .42), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+.tutorial-fab:active { transform: translateY(0); }
+.tutorial-fab:focus-visible { outline: 3px solid rgba(255, 225, 168, .88); outline-offset: 3px; }
+.tutorial-fab svg { width: 17px; height: 17px; flex: none; }
+
 @media (max-width: 640px) {
   .tutorial-hero { padding: 19px 18px 17px; gap: 10px; }
   .tutorial-hero h2 { font-size: 27px; }

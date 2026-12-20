@@ -176,3 +176,10 @@
       scroll-behavior: auto !important;
     }
   }
+
+
+@media (max-width: 900px) {
+  .online-actions { order: 4; }
+  .log-card { order: 5; }
+  .rules-card { order: 6; }
+}

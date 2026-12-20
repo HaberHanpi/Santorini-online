@@ -1,15 +1,16 @@
 import {
   requireAuth, getAccount, updateAccountUser, clearAccountOnly, clearAccountStorage, loginUrl
-} from './api.js';
-import { $, escapeHtml, showToast, initDialogClose } from './ui.js';
+} from './api.js?v=5';
+import { $, escapeHtml, showToast, initDialogClose } from './ui.js?v=5';
+import { initPresence, refreshPresence } from './presence.js?v=5';
 import {
   sanitizeRoomCode, readRoomCredential, saveRoomCredential, clearRoomCredential,
   setActiveRoom, clearActiveRoom, inviteLinkFor, setFlash
-} from './session.js';
+} from './session.js?v=5';
 import {
   SIZE, ROMAN, CIRCLED, PLAYERS, inBounds, coordLabel, pieceIndex, pieceShort,
   buildOptionsFor, legalMovesFor, hasAnyLegalMove, makeInitialState, makeSnapshot
-} from './rules.js';
+} from './rules.js?v=5';
 
 const ICON_WORKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.2" r="3.6" fill="currentColor"/><path d="M5.2 21c.4-4.7 3-7.3 6.8-7.3s6.4 2.6 6.8 7.3H5.2Z" fill="currentColor"/></svg>';
 const ICON_CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 18.4h15.6M5 8l4.3 4L12 5l2.7 7L19 8l-1.4 8.4H6.4L5 8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
@@ -37,6 +38,8 @@ const playerMetaRed = $('#playerMetaRed');
 const playerMetaBlue = $('#playerMetaBlue');
 const playerRatingRed = $('#playerRatingRed');
 const playerRatingBlue = $('#playerRatingBlue');
+const playerClockRed = $('#playerClockRed');
+const playerClockBlue = $('#playerClockBlue');
 const logListEl = $('#logList');
 const logCountEl = $('#logCount');
 const resultEl = $('#result');
@@ -61,6 +64,14 @@ const onlineStatusEl = $('#onlineStatus');
 const onlineCodeEl = $('#onlineCode');
 const copyLinkBtn = $('#copyLinkBtn');
 const leaveRoomBtn = $('#leaveRoomBtn');
+const onlineActionsEl = $('#onlineActions');
+const onlineDrawStatusEl = $('#drawOfferStatus');
+const offerDrawBtn = $('#offerDrawBtn');
+const resignBtn = $('#resignBtn');
+const drawOfferBox = $('#drawOfferBox');
+const drawOfferTextEl = $('#drawOfferText');
+const acceptDrawBtn = $('#acceptDrawBtn');
+const declineDrawBtn = $('#declineDrawBtn');
 
 coordsXEl.innerHTML = Array.from({ length: SIZE }, (_, c) => `<span>${String.fromCharCode(65 + c)}</span>`).join('');
 coordsYEl.innerHTML = Array.from({ length: SIZE }, (_, r) => `<span>${r + 1}</span>`).join('');
@@ -76,6 +87,7 @@ coordsYEl.innerHTML = Array.from({ length: SIZE }, (_, r) => `<span>${r + 1}</sp
 
   const sessionAccount = await requireAuth();
   if (!sessionAccount) return;
+  initPresence();
 
   let credential = null;
   if (roomParam) {
@@ -102,6 +114,11 @@ function runGame({ roomParam, credential, account }) {
   let audioCtx = null;
   let resultShown = false;
   let joinedOnce = false;
+  const CLOCK_INITIAL_MS = 3 * 60 * 1000;
+  const CLOCK_LOW_MS = 30 * 1000;
+  const localClocks = { remaining: [CLOCK_INITIAL_MS, CLOCK_INITIAL_MS], lastAt: Date.now() };
+  let clockTimer = null;
+  let localTimeoutShown = false;
 
   try {
     const stored = window.localStorage.getItem('santorini-sound');
@@ -125,7 +142,14 @@ function runGame({ roomParam, credential, account }) {
     seats: [false, false],
     players: [null, null],
     rematch: [false, false],
-    lastResult: null
+    lastResult: null,
+    drawOffer: null,
+    clock: {
+      remainingMs: [CLOCK_INITIAL_MS, CLOCK_INITIAL_MS],
+      running: false,
+      turn: 0,
+      receivedAt: Date.now()
+    }
   };
 
   /* ── 账号与座位信息 ─────────────────────────────────── */
@@ -161,6 +185,27 @@ function runGame({ roomParam, credential, account }) {
     return Array.isArray(value) ? [Boolean(value[0]), Boolean(value[1])] : [false, false];
   }
 
+  function normalizeClock(value) {
+    const fallback = {
+      remainingMs: [CLOCK_INITIAL_MS, CLOCK_INITIAL_MS],
+      running: false,
+      turn: 0,
+      receivedAt: Date.now()
+    };
+    if (!value || typeof value !== 'object') return fallback;
+    const raw = Array.isArray(value.remainingMs) ? value.remainingMs : [];
+    const remainingMs = [0, 1].map(index => {
+      const number = Number(raw[index]);
+      return Number.isFinite(number) ? Math.min(CLOCK_INITIAL_MS, Math.max(0, number)) : CLOCK_INITIAL_MS;
+    });
+    return {
+      remainingMs,
+      running: Boolean(value.running),
+      turn: value.turn === 1 ? 1 : 0,
+      receivedAt: Date.now()
+    };
+  }
+
   function normalizeLastResult(value) {
     if (!value || typeof value !== 'object' || !Array.isArray(value.changes)) return null;
     const changes = value.changes.map(change => {
@@ -174,7 +219,8 @@ function runGame({ roomParam, credential, account }) {
       };
     }).filter(Boolean);
     if (changes.length !== 2) return null;
-    return { winnerSeat: value.winnerSeat === 1 ? 1 : 0, changes };
+    const winnerSeat = value.winnerSeat === 0 || value.winnerSeat === 1 ? value.winnerSeat : null;
+    return { winnerSeat, changes };
   }
 
   /* ── 对局状态 ───────────────────────────────────────── */
@@ -205,13 +251,13 @@ function runGame({ roomParam, credential, account }) {
       : fallback.log;
     const moveCount = Number.isInteger(remote.moveCount) && remote.moveCount >= 0 ? remote.moveCount : 0;
     const winner = remote.winner === 0 || remote.winner === 1 ? remote.winner : null;
-    const winReason = remote.winReason === 'summit' || remote.winReason === 'trapped' ? remote.winReason : null;
+    const winReason = ['summit', 'trapped', 'surrender', 'timeout', 'draw'].includes(remote.winReason) ? remote.winReason : null;
     const lastFrom = Array.isArray(remote.lastFrom) && remote.lastFrom.length === 2
       ? [Number(remote.lastFrom[0]), Number(remote.lastFrom[1])]
       : null;
 
     let phase = phases.includes(remote.phase) ? remote.phase : 'select';
-    if (phase === 'over' && winner === null) phase = 'select';
+    if (phase === 'over' && winner === null && winReason !== 'draw') phase = 'select';
     return {
       board,
       pieces: remote.pieces.map(piece => ({ id: piece.id, player: piece.player, r: piece.r, c: piece.c })),
@@ -250,14 +296,125 @@ function runGame({ roomParam, credential, account }) {
       state = normalizeState(saved.state);
       history = Array.isArray(saved.history) ? saved.history.map(normalizeState) : [];
       preMove = saved.preMove ? normalizeState(saved.preMove) : null;
+      if (saved.clock && Array.isArray(saved.clock.remaining)) {
+        localClocks.remaining = [0, 1].map(index => {
+          const number = Number(saved.clock.remaining[index]);
+          return Number.isFinite(number) ? Math.min(CLOCK_INITIAL_MS, Math.max(0, number)) : CLOCK_INITIAL_MS;
+        });
+      }
+      localClocks.lastAt = Date.now();
     } catch (_) { /* 存档损坏时从新对局开始 */ }
   }
 
   function saveLocalSave() {
     if (isOnline) return;
     try {
-      window.sessionStorage.setItem(LOCAL_SAVE_KEY, JSON.stringify({ state, history, preMove }));
+      window.sessionStorage.setItem(LOCAL_SAVE_KEY, JSON.stringify({
+        state,
+        history,
+        preMove,
+        clock: { remaining: localClocks.remaining.map(value => Math.max(0, Math.round(value))) }
+      }));
     } catch (_) { /* ignore */ }
+  }
+
+  /* ── 思考时钟 ───────────────────────────────────────── */
+  function resetLocalClock() {
+    localClocks.remaining = [CLOCK_INITIAL_MS, CLOCK_INITIAL_MS];
+    localClocks.lastAt = Date.now();
+    localTimeoutShown = false;
+  }
+
+  function updateLocalClock(now = Date.now()) {
+    const elapsed = Math.max(0, now - localClocks.lastAt);
+    localClocks.lastAt = now;
+    if (state.phase !== 'select' && state.phase !== 'build') return;
+    const seat = state.turn === 1 ? 1 : 0;
+    localClocks.remaining[seat] = Math.max(0, localClocks.remaining[seat] - elapsed);
+  }
+
+  function getDisplayClock(seat, now = Date.now()) {
+    if (!isOnline) return Math.max(0, localClocks.remaining[seat]);
+    const clock = online.clock;
+    if (!clock) return CLOCK_INITIAL_MS;
+    let remaining = clock.remainingMs[seat];
+    const live = clock.running && clock.turn === seat && state.phase !== 'over'
+      && online.connected && !online.resuming && bothOnline();
+    if (live) remaining -= Math.max(0, now - clock.receivedAt);
+    return Math.max(0, remaining);
+  }
+
+  function freezeOnlineClock(now = Date.now()) {
+    if (!isOnline || !online.clock) return;
+    const remaining = [0, 1].map(seat => getDisplayClock(seat, now));
+    online.clock = {
+      remainingMs: remaining,
+      running: false,
+      turn: online.clock.turn,
+      receivedAt: now
+    };
+  }
+
+  function formatClock(ms) {
+    const safe = Math.max(0, ms);
+    if (safe >= CLOCK_LOW_MS) {
+      const totalSeconds = Math.floor(safe / 1000);
+      const minutes = Math.floor(totalSeconds / 60);
+      const seconds = totalSeconds % 60;
+      return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    }
+    const hundredths = Math.floor(safe / 10);
+    const seconds = Math.floor(hundredths / 100);
+    const fraction = hundredths % 100;
+    return `${String(seconds).padStart(2, '0')}.${String(fraction).padStart(2, '0')}`;
+  }
+
+  function renderClocks(now = Date.now()) {
+    [
+      [playerClockRed, 0],
+      [playerClockBlue, 1]
+    ].forEach(([el, seat]) => {
+      if (!el) return;
+      const remaining = getDisplayClock(seat, now);
+      const text = formatClock(remaining);
+      if (el.textContent !== text) el.textContent = text;
+      el.classList.toggle('is-low', remaining < CLOCK_LOW_MS);
+    });
+  }
+
+  function handleLocalClockTimeout() {
+    if (isOnline || state.phase === 'over' || localTimeoutShown) return;
+    const loser = state.turn === 1 ? 1 : 0;
+    localTimeoutShown = true;
+    localClocks.remaining[loser] = 0;
+    state.phase = 'over';
+    state.winner = 1 - loser;
+    state.winReason = 'timeout';
+    state.selectedId = null;
+    preMove = null;
+    state.log.push({
+      tone: 'system',
+      badge: '时',
+      text: `${PLAYERS[loser].name}思考时间用完，${PLAYERS[1 - loser].name}获胜。`
+    });
+    sfx('invalid');
+    render({ focusResult: true });
+  }
+
+  function tickClocks() {
+    const now = Date.now();
+    if (!isOnline) {
+      updateLocalClock(now);
+      if (state.phase !== 'over' && localClocks.remaining[state.turn] <= 0) {
+        handleLocalClockTimeout();
+      }
+    }
+    renderClocks(now);
+  }
+
+  function startClockTicker() {
+    if (clockTimer !== null) return;
+    clockTimer = window.setInterval(tickClocks, 50);
   }
 
   /* ── 联机状态辅助 ───────────────────────────────────── */
@@ -425,6 +582,7 @@ function runGame({ roomParam, credential, account }) {
 
   function handleSocketClose(ws) {
     if (online.ws !== ws) return;
+    freezeOnlineClock();
     online.ws = null;
     online.connected = false;
     online.resuming = false;
@@ -435,6 +593,8 @@ function runGame({ roomParam, credential, account }) {
     renderTurn();
     renderBoard();
     renderPlayers();
+    renderOnlineActions();
+    renderClocks();
     renderResult();
   }
 
@@ -450,6 +610,17 @@ function runGame({ roomParam, credential, account }) {
     let data;
     try { data = JSON.parse(event.data); } catch (_) { return; }
     if (!data || typeof data.type !== 'string') return;
+
+    if (data.type === 'seat_changed') {
+      if (sanitizeRoomCode(data.room) !== online.code) return;
+      if (data.seat === 0 || data.seat === 1) online.seat = data.seat;
+      if (typeof data.roomToken === 'string' && data.roomToken.length >= 8) {
+        online.token = data.roomToken;
+      }
+      saveRoomCredential(online.code, online.token, online.seat);
+      setActiveRoom(online.code);
+      return;
+    }
 
     if (data.type === 'room_joined') {
       const code = sanitizeRoomCode(data.room);
@@ -471,6 +642,7 @@ function runGame({ roomParam, credential, account }) {
       if (data.state) state = normalizeState(data.state);
       syncAccountFromSeat();
       render();
+      refreshPresence();
       if (!joinedOnce) {
         joinedOnce = true;
         showToast(`已进入房间 ${online.code}。`);
@@ -486,6 +658,7 @@ function runGame({ roomParam, credential, account }) {
       const wasResuming = online.resuming;
       const wasOver = state.phase === 'over';
       const wasStarted = onlineStarted();
+      const previousDrawOffer = online.drawOffer;
       clearResumeTimer();
       clearReconnectTimer();
       online.connected = true;
@@ -497,6 +670,7 @@ function runGame({ roomParam, credential, account }) {
       syncAccountFromSeat();
       const nowBoth = bothOnline();
       render();
+      refreshPresence();
       if (wasResuming) {
         showToast(nowBoth ? '连接已恢复，对局继续。' : '已重新连接，等待对手上线。');
       } else if (!wasBoth && nowBoth) {
@@ -504,7 +678,11 @@ function runGame({ roomParam, credential, account }) {
       } else if (wasBoth && !nowBoth) {
         showToast('对手已离线，等待重新连接…');
       } else if (wasOver && state.phase !== 'over' && state.moveCount === 0) {
-        showToast('新对局开始，红方先行。');
+        showToast('先后手已交换，新对局开始。');
+      }
+      if (previousDrawOffer !== online.drawOffer && state.phase !== 'over') {
+        if (online.drawOffer === online.seat) showToast('已向对手请求和棋。');
+        else if (online.drawOffer === 1 - online.seat) showToast('对手请求和棋，是否接受？');
       }
       return;
     }
@@ -570,6 +748,8 @@ function runGame({ roomParam, credential, account }) {
       : [null, null];
     online.rematch = normalizeVotes(data.rematch);
     online.lastResult = normalizeLastResult(data.lastResult);
+    online.drawOffer = data.drawOffer === 0 || data.drawOffer === 1 ? data.drawOffer : null;
+    online.clock = normalizeClock(data.clock);
   }
 
   /* ── 联机操作 ───────────────────────────────────────── */
@@ -603,6 +783,47 @@ function runGame({ roomParam, credential, account }) {
       showToast('连接已断开，正在重连…');
     }
     render();
+  }
+
+  function onlineActionsAvailable() {
+    return isOnline && online.connected && !online.resuming && bothOnline() && state.phase !== 'over';
+  }
+
+  function sendOnlineAction(payload) {
+    if (!onlineActionsAvailable() || online.pending) return false;
+    if (!online.ws || online.ws.readyState !== WebSocket.OPEN) {
+      showToast('连接已断开，正在重连…');
+      return false;
+    }
+    online.pending = true;
+    if (!safeSend(payload)) {
+      online.pending = false;
+      showToast('连接已断开，正在重连…');
+      return false;
+    }
+    render();
+    return true;
+  }
+
+  function onlineOfferDraw() {
+    if (!onlineActionsAvailable() || online.drawOffer !== null) return;
+    sendOnlineAction({ type: 'offer_draw' });
+  }
+
+  function onlineAcceptDraw() {
+    if (!onlineActionsAvailable() || online.drawOffer === null || online.drawOffer === online.seat) return;
+    sendOnlineAction({ type: 'accept_draw' });
+  }
+
+  function onlineDeclineDraw() {
+    if (!onlineActionsAvailable() || online.drawOffer === null || online.drawOffer === online.seat) return;
+    sendOnlineAction({ type: 'decline_draw' });
+  }
+
+  function onlineResign() {
+    if (!onlineActionsAvailable()) return;
+    if (!window.confirm('确定投降吗？本局会判对方获胜并结算 Elo。')) return;
+    sendOnlineAction({ type: 'resign' });
   }
 
   async function copyInviteLink() {
@@ -827,9 +1048,50 @@ function runGame({ roomParam, credential, account }) {
     leaveRoomBtn.disabled = false;
   }
 
+  function renderOnlineActions() {
+    if (!isOnline) {
+      onlineActionsEl.hidden = true;
+      return;
+    }
+    onlineActionsEl.hidden = false;
+    const active = onlineActionsAvailable();
+    const offer = online.drawOffer;
+    const iOffered = offer === online.seat;
+    const opponentOffered = offer === 1 - online.seat;
+
+    offerDrawBtn.hidden = opponentOffered;
+    offerDrawBtn.textContent = iOffered ? '已求和' : '求和';
+    offerDrawBtn.disabled = !active || offer !== null || online.pending;
+    resignBtn.disabled = !active || online.pending;
+    drawOfferBox.hidden = !(opponentOffered && active);
+    if (opponentOffered && active) {
+      drawOfferTextEl.textContent = '对手请求和棋，是否接受？';
+      acceptDrawBtn.disabled = online.pending;
+      declineDrawBtn.disabled = online.pending;
+      onlineDrawStatusEl.textContent = '对方求和';
+    } else if (iOffered && active) {
+      onlineDrawStatusEl.textContent = '已求和，等待回应';
+    } else {
+      onlineDrawStatusEl.textContent = '';
+    }
+  }
+
+  function endGuide() {
+    if (state.winner === null || state.winReason === 'draw') return '双方同意和棋，本局结束。';
+    if (state.winReason === 'summit') return '棋子率先登上第三层，赢得对局。';
+    if (state.winReason === 'surrender') {
+      return `${PLAYERS[1 - state.winner].name}选择投降，${PLAYERS[state.winner].name}获胜。`;
+    }
+    if (state.winReason === 'timeout') {
+      return `${PLAYERS[1 - state.winner].name}思考时间用完，${PLAYERS[state.winner].name}获胜。`;
+    }
+    return `${PLAYERS[1 - state.winner].name}两枚棋子都无路可走。`;
+  }
+
   function renderTurn() {
     const isOver = state.phase === 'over';
-    const activePlayer = isOver ? state.winner : state.turn;
+    const isDraw = isOver && state.winner === null;
+    const activePlayer = isOver ? (isDraw ? state.turn : state.winner) : state.turn;
     turnCardEl.dataset.player = activePlayer === 0 ? 'red' : 'blue';
     turnCardEl.classList.toggle('is-over', isOver);
 
@@ -856,10 +1118,8 @@ function runGame({ roomParam, credential, account }) {
 
     if (isOver) {
       eyebrow = '对局结束';
-      title = `${PLAYERS[state.winner].name}获胜`;
-      guide = state.winReason === 'summit'
-        ? '棋子率先登上第三层，赢得对局。'
-        : `${PLAYERS[1 - state.winner].name}两枚棋子都无路可走。`;
+      title = isDraw ? '和棋' : `${PLAYERS[state.winner].name}获胜`;
+      guide = endGuide();
     }
 
     if (isOnline) {
@@ -882,9 +1142,7 @@ function runGame({ roomParam, credential, account }) {
         }
         step = 0;
       } else if (isOver) {
-        const base = state.winReason === 'summit'
-          ? '棋子率先登上第三层，赢得对局。'
-          : `${PLAYERS[1 - state.winner].name}两枚棋子都无路可走。`;
+        const base = endGuide();
         if (online.rematch[online.seat]) guide = '已申请再来一局，等待对方确认…';
         else if (online.rematch[1 - online.seat]) guide = '对方想再来一局，接受后立刻重开。';
         else guide = `${base} 可点击「再来一局」。`;
@@ -919,7 +1177,8 @@ function runGame({ roomParam, credential, account }) {
 
   function renderPlayers() {
     const isOver = state.phase === 'over';
-    const active = isOver ? state.winner : state.turn;
+    const isDraw = isOver && state.winner === null;
+    const active = isOver ? (isDraw ? null : state.winner) : state.turn;
     const linked = isOnline && online.connected && !online.resuming;
     const both = isOnline && bothOnline();
     const started = isOnline && onlineStarted();
@@ -945,13 +1204,13 @@ function runGame({ roomParam, credential, account }) {
       { el: playerCardBlue, stateEl: playerStateBlue, player: 1 }
     ];
     cards.forEach(({ el, stateEl, player }) => {
-      el.classList.toggle('is-active', player === active);
-      el.classList.toggle('is-winner', isOver && player === state.winner);
-      el.classList.toggle('is-loser', isOver && player !== state.winner);
+      el.classList.toggle('is-active', active !== null && player === active);
+      el.classList.toggle('is-winner', isOver && !isDraw && player === state.winner);
+      el.classList.toggle('is-loser', isOver && !isDraw && player !== state.winner);
 
       let statusText;
       if (isOver) {
-        statusText = player === state.winner ? '获胜' : '落败';
+        statusText = isDraw ? '和棋' : (player === state.winner ? '获胜' : '落败');
       } else if (!isOnline) {
         statusText = player === state.turn ? '行动中' : '等待';
       } else if (online.seat === player && (!linked || !online.seats[player])) {
@@ -1008,23 +1267,36 @@ function runGame({ roomParam, credential, account }) {
     const isOver = state.phase === 'over';
     resultEl.hidden = !isOver;
     if (!isOver) return;
-    const winner = PLAYERS[state.winner];
-    resultCardEl.dataset.player = winner.cls;
-    resultTitleEl.textContent = `${winner.name}获胜`;
-
+    const isDraw = state.winner === null;
     const seatDisplay = seat => {
       const profile = isOnline ? online.players[seat] : null;
       return profile ? `${profile.name}（${PLAYERS[seat].name}）` : PLAYERS[seat].name;
     };
-    resultTextEl.textContent = state.winReason === 'summit'
-      ? `${seatDisplay(state.winner)}的棋子率先登上第三层，赢得对局。`
-      : `${seatDisplay(1 - state.winner)}两枚棋子都无路可走，${seatDisplay(state.winner)}赢得对局。`;
+
+    if (isDraw) {
+      resultCardEl.dataset.player = 'draw';
+      resultTitleEl.textContent = '和棋';
+      resultTextEl.textContent = '双方同意和棋，本局记为平局。';
+    } else {
+      const winner = PLAYERS[state.winner];
+      resultCardEl.dataset.player = winner.cls;
+      resultTitleEl.textContent = `${winner.name}获胜`;
+      if (state.winReason === 'summit') {
+        resultTextEl.textContent = `${seatDisplay(state.winner)}的棋子率先登上第三层，赢得对局。`;
+      } else if (state.winReason === 'surrender') {
+        resultTextEl.textContent = `${seatDisplay(1 - state.winner)}选择投降，${seatDisplay(state.winner)}赢得对局。`;
+      } else if (state.winReason === 'timeout') {
+        resultTextEl.textContent = `${seatDisplay(1 - state.winner)}思考时间用完，${seatDisplay(state.winner)}赢得对局。`;
+      } else {
+        resultTextEl.textContent = `${seatDisplay(1 - state.winner)}两枚棋子都无路可走，${seatDisplay(state.winner)}赢得对局。`;
+      }
+    }
 
     if (isOnline && online.lastResult) {
       resultEloEl.hidden = false;
       resultEloEl.innerHTML = 'Elo 评分：' + online.lastResult.changes.map(change => {
         const delta = change.delta;
-        const cls = delta > 0 ? 'elo-up' : 'elo-down';
+        const cls = delta > 0 ? 'elo-up' : (delta < 0 ? 'elo-down' : '');
         const deltaText = delta > 0 ? `+${delta}` : String(delta).replace('-', '−');
         return `<span class="${cls}">${escapeHtml(change.name)} ${deltaText} → ${change.rating}</span>`;
       }).join(' · ');
@@ -1054,8 +1326,9 @@ function runGame({ roomParam, credential, account }) {
       resultAgainBtn.textContent = text;
       resultAgainBtn.disabled = disabled;
     } else {
-      resultUndoBtn.hidden = false;
-      resultUndoBtn.disabled = false;
+      const timeoutOver = state.winReason === 'timeout';
+      resultUndoBtn.hidden = timeoutOver;
+      resultUndoBtn.disabled = timeoutOver;
       resultAgainBtn.textContent = '再来一局';
       resultAgainBtn.disabled = false;
     }
@@ -1074,6 +1347,8 @@ function runGame({ roomParam, credential, account }) {
     renderLog();
     renderControls();
     renderOnlineBar();
+    renderOnlineActions();
+    renderClocks();
     renderResult();
 
     if (state.phase === 'over') {
@@ -1123,6 +1398,14 @@ function runGame({ roomParam, credential, account }) {
 
   function handleCellClick(r, c) {
     if (state.phase === 'over' || !inBounds(r, c)) return;
+
+    if (!isOnline) {
+      updateLocalClock(Date.now());
+      if (state.phase !== 'over' && localClocks.remaining[state.turn] <= 0) {
+        handleLocalClockTimeout();
+        return;
+      }
+    }
 
     if (isOnline) {
       if (!online.connected) {
@@ -1197,6 +1480,7 @@ function runGame({ roomParam, credential, account }) {
   }
 
   function performMove(piece, move) {
+    if (!isOnline) updateLocalClock(Date.now());
     const oldRect = capturePieceRect(piece.id);
     const from = { r: piece.r, c: piece.c };
     preMove = makeSnapshot(state);
@@ -1227,6 +1511,7 @@ function runGame({ roomParam, credential, account }) {
 
   function placeBuild(option) {
     if (!preMove) return;
+    if (!isOnline) updateLocalClock(Date.now());
     const piece = pieceById(state.selectedId);
     if (!piece) return;
 
@@ -1274,6 +1559,11 @@ function runGame({ roomParam, credential, account }) {
 
   function undo() {
     if (isOnline) return;
+    if (state.phase === 'over' && state.winReason === 'timeout') {
+      showToast('思考时间已用完，请重新开始对局。');
+      return;
+    }
+    updateLocalClock(Date.now());
     if (state.phase === 'build' && preMove) {
       const snap = preMove;
       applySnapshot(snap);
@@ -1313,6 +1603,7 @@ function runGame({ roomParam, credential, account }) {
     history = [];
     preMove = null;
     resultShown = false;
+    resetLocalClock();
     render();
     window.requestAnimationFrame(() => {
       const first = boardEl.querySelector('[data-r="1"][data-c="1"]');
@@ -1366,6 +1657,10 @@ function runGame({ roomParam, credential, account }) {
 
   copyLinkBtn.addEventListener('click', copyInviteLink);
   leaveRoomBtn.addEventListener('click', leaveRoom);
+  offerDrawBtn.addEventListener('click', onlineOfferDraw);
+  resignBtn.addEventListener('click', onlineResign);
+  acceptDrawBtn.addEventListener('click', onlineAcceptDraw);
+  declineDrawBtn.addEventListener('click', onlineDeclineDraw);
 
   resultAgainBtn.addEventListener('click', () => {
     if (isOnline) {
@@ -1394,6 +1689,13 @@ function runGame({ roomParam, credential, account }) {
   });
 
   document.addEventListener('visibilitychange', () => {
+    if (!isOnline) {
+      if (document.hidden) {
+        updateLocalClock(Date.now());
+        saveLocalSave();
+      }
+      return;
+    }
     if (!document.hidden && isOnline && !online.connected && !online.leaving) {
       clearReconnectTimer();
       connectResume();
@@ -1401,6 +1703,10 @@ function runGame({ roomParam, credential, account }) {
   });
 
   window.addEventListener('pagehide', () => {
+    if (!isOnline) {
+      updateLocalClock(Date.now());
+      saveLocalSave();
+    }
     online.leaving = true;
     clearReconnectTimer();
     clearResumeTimer();
@@ -1416,6 +1722,9 @@ function runGame({ roomParam, credential, account }) {
   } else {
     onlineBarEl.hidden = true;
     loadLocalSave();
+    localClocks.lastAt = Date.now();
+    localTimeoutShown = false;
     render();
   }
+  startClockTicker();
 }

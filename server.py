@@ -11,6 +11,7 @@ WebSocket 房间、合法走法校验、断线重连与双方确认的再战。
     PORT          监听端口，默认 8765
     HOST          监听地址，默认 0.0.0.0
     SANTORINI_DB  本机 SQLite 文件路径，默认 ./santorini.db
+    SANTORINI_CLOCK_MS  每人思考时间（毫秒），默认 180000
     DATABASE_URL  PostgreSQL 连接串；配置后账号与积分存到 Postgres
 """
 
@@ -64,6 +65,13 @@ USERNAME_RE = re.compile(r"^[A-Za-z0-9_\u4e00-\u9fff]{3,16}$")
 AUTH_RATE_WINDOW = 60
 AUTH_RATE_LIMIT = 30
 AUTH_RATE: dict[str, list[float]] = {}
+try:
+    CLOCK_INITIAL_MS = max(1000, int(os.environ.get("SANTORINI_CLOCK_MS", str(3 * 60 * 1000))))
+except ValueError:
+    CLOCK_INITIAL_MS = 3 * 60 * 1000
+ONLINE_TTL_SECONDS = 90
+# 最近活跃的登录用户；由页面心跳、API 鉴权和 WebSocket 鉴权共同刷新。
+ONLINE_PRESENCE: dict[int, float] = {}
 
 CIRCLED = ["①", "②"]
 PLAYERS = ["红方", "蓝方"]
@@ -75,6 +83,10 @@ DIRS8 = [
 DIRS4 = [(-1, 0), (1, 0), (0, -1), (0, 1)]
 
 logger = logging.getLogger("santorini")
+
+
+def touch_online_user(user_id: int) -> None:
+    ONLINE_PRESENCE[user_id] = time.time()
 
 
 class ActionError(Exception):
@@ -241,7 +253,11 @@ def user_for_token(token: object) -> dict | None:
             """),
             (token_digest(token), int(time.time())),
         ).fetchone()
-    return row_to_user(row) if row is not None else None
+    if row is None:
+        return None
+    user = row_to_user(row)
+    touch_online_user(user["id"])
+    return user
 
 
 def is_unique_violation(exc: Exception) -> bool:
@@ -314,6 +330,7 @@ def delete_account(user_id: int, password: object) -> tuple[int, dict]:
             raise ApiError(403, "密码不正确，注销已取消。")
         conn.execute(sql_query("DELETE FROM sessions WHERE user_id = ?"), (user_id,))
         conn.execute(sql_query("DELETE FROM users WHERE id = ?"), (user_id,))
+    ONLINE_PRESENCE.pop(user_id, None)
     try:
         evict_account_connections(user_id)
     except Exception:  # noqa: BLE001 - 账号已从数据库删除，内存连接清理失败记录日志即可
@@ -583,6 +600,10 @@ class Room:
         self.last_active = time.time()
         self.rated_current_game = False
         self.last_result: dict | None = None
+        self.draw_offer: int | None = None
+        self.clocks: list[float] = [float(CLOCK_INITIAL_MS), float(CLOCK_INITIAL_MS)]
+        # 当前正在计时的一方从这一刻开始扣时；None 表示时钟暂停。
+        self.clock_running_since: float | None = None
 
     def presence(self) -> list[bool]:
         return [
@@ -609,6 +630,59 @@ ROOMS: dict[str, Room] = {}
 MATCH_QUEUE: list[dict] = []
 
 
+def online_stats() -> dict:
+    """在线人数 = 最近活跃的去重账号数；对局中人数 = 未结束双人房间中已连接座位的账号数。"""
+    now = time.time()
+    for user_id, last_seen in list(ONLINE_PRESENCE.items()):
+        if now - last_seen > ONLINE_TTL_SECONDS:
+            ONLINE_PRESENCE.pop(user_id, None)
+    online_ids = set(ONLINE_PRESENCE.keys())
+    in_game_ids: set[int] = set()
+    for room in ROOMS.values():
+        if room.game.get("phase") == "over":
+            continue
+        seats = room.seats
+        if not all(seat is not None for seat in seats):
+            continue
+        for seat in seats:
+            if seat["ws"] is not None:
+                in_game_ids.add(seat["user_id"])
+    return {
+        "online": len(online_ids),
+        "inGame": len(in_game_ids),
+        "rooms": len(ROOMS),
+        "queued": len(MATCH_QUEUE),
+    }
+
+
+def clock_should_run(room: Room) -> bool:
+    if room.game["phase"] == "over":
+        return False
+    for seat in room.seats:
+        if seat is None or seat.get("ws") is None or not seat.get("ready"):
+            return False
+    return True
+
+
+def refresh_clock(room: Room, now: float | None = None) -> None:
+    """把已流逝的时间结算给当前行动方，并按双方是否就位启动或暂停时钟。"""
+    now = time.time() if now is None else now
+    if room.clock_running_since is not None and room.game["phase"] != "over":
+        seat = room.game["turn"]
+        elapsed_ms = max(0.0, (now - room.clock_running_since) * 1000.0)
+        room.clocks[seat] = max(0.0, room.clocks[seat] - elapsed_ms)
+    room.clock_running_since = now if clock_should_run(room) else None
+
+
+def clock_payload(room: Room) -> dict:
+    return {
+        "initialMs": CLOCK_INITIAL_MS,
+        "remainingMs": [round(room.clocks[0], 2), round(room.clocks[1], 2)],
+        "turn": room.game["turn"],
+        "running": room.clock_running_since is not None and room.game["phase"] != "over",
+    }
+
+
 def make_token() -> str:
     return secrets.token_urlsafe(24)
 
@@ -617,6 +691,8 @@ def make_seat(user: dict, room_token: str, ws: "GameSocket") -> dict:
     return {
         "token": room_token,
         "ws": ws,
+        # 只有双方都进入对局页后时钟才开始走表，避免在大厅跳转期间扣时。
+        "ready": False,
         "user_id": user["id"],
         "name": user["username"],
         "rating": user["rating"],
@@ -680,10 +756,11 @@ def finalize_rated_game(room: Room) -> None:
     room.rated_current_game = True
     seat0, seat1 = room.seats
     winner_seat = room.game.get("winner")
+    is_draw = winner_seat is None and room.game.get("winReason") == "draw"
     if (
         seat0 is None or seat1 is None or
         seat0["user_id"] == seat1["user_id"] or
-        winner_seat not in (0, 1)
+        (winner_seat not in (0, 1) and not is_draw)
     ):
         room.last_result = None
         return
@@ -699,11 +776,11 @@ def finalize_rated_game(room: Room) -> None:
             rating0 = int(row0["rating"])
             rating1 = int(row1["rating"])
             expected0 = 1.0 / (1.0 + 10 ** ((rating1 - rating0) / 400.0))
-            score0 = 1.0 if winner_seat == 0 else 0.0
+            score0 = 0.5 if is_draw else (1.0 if winner_seat == 0 else 0.0)
             new0 = max(MIN_RATING, int(round(rating0 + ELO_K * (score0 - expected0))))
             new1 = max(MIN_RATING, int(round(rating1 + ELO_K * ((1.0 - score0) - (1.0 - expected0)))))
             wins0 = 1 if winner_seat == 0 else 0
-            wins1 = 1 - wins0
+            wins1 = 1 if winner_seat == 1 else 0
 
             conn.execute(
                 sql_query("""
@@ -854,6 +931,7 @@ def evict_account_connections(user_id: int) -> None:
 
 
 def presence_payload(room: Room) -> dict:
+    refresh_clock(room)
     return {
         "room": room.code,
         "state": public_game(room.game),
@@ -862,6 +940,8 @@ def presence_payload(room: Room) -> dict:
         "rematch": list(room.rematch),
         "seatCount": room.seat_count(),
         "lastResult": room.last_result,
+        "drawOffer": room.draw_offer,
+        "clock": clock_payload(room),
     }
 
 
@@ -880,6 +960,47 @@ def broadcast_sync(room: Room) -> None:
     for seat in room.seats:
         if seat is not None and seat["ws"] is not None:
             safe_send(seat["ws"], payload)
+
+
+def finish_clock_timeout(room: Room, loser: int) -> None:
+    if room.game["phase"] == "over":
+        return
+    winner = 1 - loser
+    room.clocks[loser] = 0.0
+    room.game["phase"] = "over"
+    room.game["winner"] = winner
+    room.game["winReason"] = "timeout"
+    room.game["selectedId"] = None
+    room.game["lastFrom"] = None
+    room.game["log"].append({
+        "tone": "system",
+        "badge": "时",
+        "text": f"{PLAYERS[loser]}思考时间用完，{PLAYERS[winner]}获胜。",
+    })
+    room.draw_offer = None
+    room.clock_running_since = None
+    room.last_active = time.time()
+    finalize_rated_game(room)
+    broadcast_sync(room)
+
+
+def expire_clock(room: Room) -> bool:
+    """刷新时钟；若当前行动方用时耗尽，立即结束对局。返回是否发生了超时。"""
+    if room.game["phase"] == "over":
+        return False
+    refresh_clock(room)
+    if room.clock_running_since is None:
+        return False
+    seat = room.game["turn"]
+    if room.clocks[seat] > 0:
+        return False
+    finish_clock_timeout(room, seat)
+    return True
+
+
+def check_clock_timeouts() -> None:
+    for room in list(ROOMS.values()):
+        expire_clock(room)
 
 
 class GameSocket(tornado.websocket.WebSocketHandler):
@@ -981,6 +1102,14 @@ class GameSocket(tornado.websocket.WebSocketHandler):
                 self.handle_build(data)
             elif message_type == "rematch":
                 self.handle_rematch()
+            elif message_type == "resign":
+                self.handle_resign()
+            elif message_type == "offer_draw":
+                self.handle_offer_draw()
+            elif message_type == "accept_draw":
+                self.handle_accept_draw()
+            elif message_type == "decline_draw":
+                self.handle_decline_draw()
             elif message_type == "leave":
                 self.handle_leave()
             else:
@@ -1090,6 +1219,7 @@ class GameSocket(tornado.websocket.WebSocketHandler):
                 pass
 
         seat_obj["ws"] = self
+        seat_obj["ready"] = True
         self.room_code = room.code
         self.seat = seat
         self.token = token
@@ -1175,12 +1305,16 @@ class GameSocket(tornado.websocket.WebSocketHandler):
     def handle_move(self, data: dict) -> None:
         room = self.current_room()
         self.require_both_online(room)
+        if expire_clock(room):
+            return
         piece_id = data.get("pieceId")
         to = data.get("to")
         if not isinstance(piece_id, str) or not isinstance(to, dict):
             raise ActionError("移动指令格式不正确。")
         r, c = to.get("r"), to.get("c")
         apply_move(room.game, self.seat, piece_id, r, c)
+        if room.game["phase"] == "over":
+            room.draw_offer = None
         finalize_rated_game(room)
         room.last_active = time.time()
         broadcast_sync(room)
@@ -1188,22 +1322,126 @@ class GameSocket(tornado.websocket.WebSocketHandler):
     def handle_build(self, data: dict) -> None:
         room = self.current_room()
         self.require_both_online(room)
+        if expire_clock(room):
+            return
         r, c = data.get("r"), data.get("c")
         apply_build(room.game, self.seat, r, c)
+        if room.game["phase"] == "over":
+            room.draw_offer = None
         finalize_rated_game(room)
         room.last_active = time.time()
         broadcast_sync(room)
 
     def handle_rematch(self) -> None:
         room = self.current_room()
+        if expire_clock(room):
+            return
         if room.game["phase"] != "over":
             raise ActionError("对局结束后才能申请再来一局。")
         room.rematch[self.seat] = True
         if all(room.rematch):
+            # 双方都同意再来一局后交换红蓝座位，下一局由原蓝方先手。
+            room.seats[0], room.seats[1] = room.seats[1], room.seats[0]
+            for index, seat in enumerate(room.seats):
+                if seat is None:
+                    continue
+                ws = seat.get("ws")
+                if ws is not None and getattr(ws, "room_code", None) == room.code:
+                    ws.seat = index
             room.game = initial_state()
             room.rematch = [False, False]
             room.rated_current_game = False
             room.last_result = None
+            room.draw_offer = None
+            room.clocks = [float(CLOCK_INITIAL_MS), float(CLOCK_INITIAL_MS)]
+            room.clock_running_since = None
+            for index, seat in enumerate(room.seats):
+                if seat is None:
+                    continue
+                ws = seat.get("ws")
+                if ws is None:
+                    continue
+                safe_send(ws, {
+                    "type": "seat_changed",
+                    "room": room.code,
+                    "seat": index,
+                    "roomToken": seat["token"],
+                })
+        room.last_active = time.time()
+        broadcast_sync(room)
+
+    def handle_resign(self) -> None:
+        room = self.current_room()
+        self.require_both_online(room)
+        if expire_clock(room):
+            return
+        if room.game["phase"] == "over":
+            raise ActionError("对局已经结束。")
+        opponent = 1 - self.seat
+        room.game["phase"] = "over"
+        room.game["winner"] = opponent
+        room.game["winReason"] = "surrender"
+        room.game["selectedId"] = None
+        room.game["lastFrom"] = None
+        room.game["log"].append({
+            "tone": "system",
+            "badge": "投",
+            "text": f"{PLAYERS[self.seat]}选择投降，{PLAYERS[opponent]}获胜。",
+        })
+        room.draw_offer = None
+        finalize_rated_game(room)
+        room.last_active = time.time()
+        broadcast_sync(room)
+
+    def handle_offer_draw(self) -> None:
+        room = self.current_room()
+        self.require_both_online(room)
+        if expire_clock(room):
+            return
+        if room.game["phase"] == "over":
+            raise ActionError("对局已经结束。")
+        if room.draw_offer is not None:
+            if room.draw_offer == self.seat:
+                raise ActionError("已经发出求和请求，等待对方回应。")
+            raise ActionError("对方已经发出求和请求，请先回应。")
+        room.draw_offer = self.seat
+        room.last_active = time.time()
+        broadcast_sync(room)
+
+    def handle_accept_draw(self) -> None:
+        room = self.current_room()
+        self.require_both_online(room)
+        if expire_clock(room):
+            return
+        if room.game["phase"] == "over":
+            raise ActionError("对局已经结束。")
+        if room.draw_offer is None or room.draw_offer == self.seat:
+            raise ActionError("当前没有需要你接受的和棋请求。")
+        room.game["phase"] = "over"
+        room.game["winner"] = None
+        room.game["winReason"] = "draw"
+        room.game["selectedId"] = None
+        room.game["lastFrom"] = None
+        room.game["log"].append({
+            "tone": "system",
+            "badge": "和",
+            "text": "双方同意和棋，本局记为平局。",
+        })
+        room.draw_offer = None
+        finalize_rated_game(room)
+        room.last_active = time.time()
+        broadcast_sync(room)
+
+    def handle_decline_draw(self) -> None:
+        room = self.current_room()
+        self.require_both_online(room)
+        if expire_clock(room):
+            return
+        if room.game["phase"] == "over":
+            raise ActionError("对局已经结束。")
+        if room.draw_offer is None or room.draw_offer == self.seat:
+            raise ActionError("当前没有需要你回应的和棋请求。")
+        room.draw_offer = None
         room.last_active = time.time()
         broadcast_sync(room)
 
@@ -1245,6 +1483,7 @@ class GameSocket(tornado.websocket.WebSocketHandler):
         seat = room.seats[seat_index]
         if seat is not None and seat["ws"] is self:
             seat["ws"] = None
+            seat["ready"] = False
             room.last_active = time.time()
             broadcast_sync(room)
 
@@ -1282,6 +1521,14 @@ class PageHandler(tornado.web.RequestHandler):
         self.set_header("Cache-Control", "no-store, max-age=0")
         self.set_header("X-Content-Type-Options", "nosniff")
         self.finish(html)
+
+
+class StaticAssetHandler(tornado.web.StaticFileHandler):
+    """前端模块更新后需要立即生效：静态 CSS/JS 每次向服务端校验缓存。"""
+
+    def set_extra_headers(self, path: str) -> None:
+        self.set_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        self.set_header("Pragma", "no-cache")
 
 
 class HealthHandler(tornado.web.RequestHandler):
@@ -1402,6 +1649,16 @@ class LeaderboardHandler(ApiHandler):
         self.execute_api(action)
 
 
+class StatsHandler(ApiHandler):
+    def get(self) -> None:
+        def action():
+            token = self.account_token()
+            if token:
+                user_for_token(token)
+            return 200, {"ok": True, **online_stats()}
+        self.execute_api(action)
+
+
 def make_app() -> tornado.web.Application:
     init_db()
     cleanup_rooms()
@@ -1409,8 +1666,8 @@ def make_app() -> tornado.web.Application:
         [
             (r"/", IndexHandler),
             (r"/(index\.html|menu\.html|profile\.html|modes\.html|online\.html|leaderboard\.html|game\.html)", PageHandler),
-            (r"/css/(.*)", tornado.web.StaticFileHandler, {"path": str(BASE_DIR / "css")}),
-            (r"/js/(.*)", tornado.web.StaticFileHandler, {"path": str(BASE_DIR / "js")}),
+            (r"/css/(.*)", StaticAssetHandler, {"path": str(BASE_DIR / "css")}),
+            (r"/js/(.*)", StaticAssetHandler, {"path": str(BASE_DIR / "js")}),
             (r"/ws", GameSocket),
             (r"/healthz", HealthHandler),
             (r"/api/register", RegisterHandler),
@@ -1419,6 +1676,7 @@ def make_app() -> tornado.web.Application:
             (r"/api/account/delete", DeleteAccountHandler),
             (r"/api/me", MeHandler),
             (r"/api/leaderboard", LeaderboardHandler),
+            (r"/api/stats", StatsHandler),
         ],
         websocket_ping_interval=20,
         websocket_ping_timeout=30,
@@ -1449,6 +1707,8 @@ def main() -> None:
 
     periodic = tornado.ioloop.PeriodicCallback(cleanup_rooms, 60_000)
     periodic.start()
+    clock_periodic = tornado.ioloop.PeriodicCallback(check_clock_timeouts, 200)
+    clock_periodic.start()
 
     logger.info("Santorini online server listening on http://localhost:%s (bind %s)", port, host)
     try:

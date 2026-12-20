@@ -7,10 +7,10 @@
 <meta name="description" content="圣托里尼五路棋盘双人棋：登录后选择单机同屏或异地联机，支持 Elo 天梯与快速匹配。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230d6684'/%3E%3Cpath d='M14 46h36M19 42V30a13 13 0 0 1 26 0v12' fill='%23fffdf7' stroke='%23fffdf7' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='13' r='3' fill='%23f3cb77'/%3E%3C/svg%3E">
 <title>圣托里尼 · 登录</title>
-<link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/pages.css?v=3">
-<link rel="stylesheet" href="css/tutorial.css?v=1">
-<link rel="stylesheet" href="css/responsive.css?v=3">
+<link rel="stylesheet" href="css/base.css?v=5">
+<link rel="stylesheet" href="css/pages.css?v=5">
+<link rel="stylesheet" href="css/tutorial.css?v=5">
+<link rel="stylesheet" href="css/responsive.css?v=5">
 </head>
 <body>
 <div class="auth-landing">
@@ -76,64 +76,7 @@
     </section>
   </div>
 </div>
-<dialog class="modal tutorial-dialog" id="tutorialDialog" aria-labelledby="tutorialTitle">
-  <div class="tutorial-hero">
-    <div class="tutorial-hero-content">
-      <p class="eyebrow">NEW PLAYER GUIDE · 新手教程</p>
-      <h2 id="tutorialTitle">欢迎来到圣托里尼</h2>
-      <p class="tutorial-sub">两枚工匠，五乘五棋盘。移动、建造，率先登上第三层。</p>
-      <div class="tutorial-chips" aria-label="教程要点">
-        <span>5 × 5 棋盘</span>
-        <span>两枚工匠</span>
-        <span>回合制对弈</span>
-      </div>
-    </div>
-    <button class="icon-close tutorial-close" type="button" data-tutorial-close aria-label="关闭教程">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-    </button>
-  </div>
 
-  <div class="tutorial-body">
-    <p class="tutorial-lead">每回合按顺序完成三步，先让任意一枚己方工匠登上第三层即可获胜。</p>
-
-    <div class="tutorial-steps" aria-label="每回合三个步骤">
-      <article class="tutorial-step">
-        <span class="tutorial-step-num">1</span>
-        <h3>选子</h3>
-        <p>点击一枚己方工匠，每回合只能操作一枚。</p>
-      </article>
-      <article class="tutorial-step">
-        <span class="tutorial-step-num">2</span>
-        <h3>移动</h3>
-        <p>移到周围八格的空位；向上最多升一层，向下不限；封顶格禁止进入。</p>
-      </article>
-      <article class="tutorial-step">
-        <span class="tutorial-step-num">3</span>
-        <h3>建造</h3>
-        <p>在棋子上下左右选一个空格建一层；三层格可以加穹顶封顶。</p>
-      </article>
-    </div>
-
-    <div class="tutorial-cards">
-      <section class="tutorial-card tutorial-card--win">
-        <h3>怎样获胜</h3>
-        <p>任意一枚己方工匠走上第三层立即获胜；或者让对方轮到时两枚工匠都无路可走。</p>
-      </section>
-      <section class="tutorial-card">
-        <h3>初始位置</h3>
-        <p>棋盘为 5 × 5，初始全部为 0 层。红方在 B2、D4；蓝方在 D2、B4。</p>
-      </section>
-    </div>
-
-    <p class="tutorial-elo">单机同屏不计分。联机对局按 Elo 计分：新账号 1200 分，K = 32，最低 100 分；未完成的对局不计分。</p>
-    <p class="tutorial-more"><a href="https://zhuanlan.zhihu.com/p/665717462" target="_blank" rel="noopener noreferrer">详细内容前往知乎查看</a></p>
-  </div>
-
-  <div class="modal-foot tutorial-foot">
-    <button class="btn btn-primary" id="tutorialStartBtn" type="button" data-tutorial-close>我知道了，开始游戏</button>
-  </div>
-</dialog>
-
-<script type="module" src="js/auth.js?v=4"></script>
+<script type="module" src="js/auth.js?v=5"></script>
 </body>
 </html>

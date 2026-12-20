@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#083b57">
 <title>圣托里尼 · 对局</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230d6684'/%3E%3Cpath d='M14 46h36M19 42V30a13 13 0 0 1 26 0v12' fill='%23fffdf7' stroke='%23fffdf7' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='13' r='3' fill='%23f3cb77'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/game.css?v=3">
-<link rel="stylesheet" href="css/responsive.css?v=3">
+<link rel="stylesheet" href="css/base.css?v=5">
+<link rel="stylesheet" href="css/game.css?v=5">
+<link rel="stylesheet" href="css/responsive.css?v=5">
 </head>
 <body>
 <div class="app">
@@ -133,6 +133,7 @@
             <span class="player-name" id="playerNameRed">红方</span>
             <span class="player-meta" id="playerMetaRed">先手</span>
           </div>
+          <span class="player-clock" id="playerClockRed" role="timer" aria-label="红方剩余思考时间">03:00</span>
           <span class="player-rating" id="playerRatingRed" hidden>1200 分</span>
           <span class="player-state" id="playerStateRed">行动中</span>
         </div>
@@ -144,8 +145,27 @@
             <span class="player-name" id="playerNameBlue">蓝方</span>
             <span class="player-meta" id="playerMetaBlue">后手</span>
           </div>
+          <span class="player-clock" id="playerClockBlue" role="timer" aria-label="蓝方剩余思考时间">03:00</span>
           <span class="player-rating" id="playerRatingBlue" hidden>1200 分</span>
           <span class="player-state" id="playerStateBlue">等待</span>
+        </div>
+      </section>
+
+      <section class="panel online-actions" id="onlineActions" hidden aria-label="联机操作">
+        <div class="online-actions-head">
+          <h3>联机操作</h3>
+          <span class="panel-note" id="drawOfferStatus"></span>
+        </div>
+        <div class="online-action-buttons">
+          <button class="btn btn-ghost" id="offerDrawBtn" type="button">求和</button>
+          <button class="btn online-resign-btn" id="resignBtn" type="button">投降</button>
+        </div>
+        <div class="draw-offer-box" id="drawOfferBox" hidden>
+          <p id="drawOfferText">对手请求和棋，是否接受？</p>
+          <div class="draw-offer-actions">
+            <button class="btn btn-primary" id="acceptDrawBtn" type="button">接受和棋</button>
+            <button class="btn btn-ghost" id="declineDrawBtn" type="button">不同意</button>
+          </div>
         </div>
       </section>
 
@@ -234,6 +254,6 @@
   </div>
 </dialog>
 
-<script type="module" src="js/game.js?v=3"></script>
+<script type="module" src="js/game.js?v=5"></script>
 </body>
 </html>
