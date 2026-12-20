@@ -1,16 +1,17 @@
 import {
   requireAuth, getAccount, updateAccountUser, clearAccountOnly, clearAccountStorage, loginUrl
-} from './api.js?v=5';
-import { $, escapeHtml, showToast, initDialogClose } from './ui.js?v=5';
-import { initPresence, refreshPresence } from './presence.js?v=5';
+} from './api.js?v=6';
+import { $, escapeHtml, showToast, initDialogClose } from './ui.js?v=6';
+import { initPresence, refreshPresence } from './presence.js?v=6';
+import { t } from './i18n.js?v=6';
 import {
   sanitizeRoomCode, readRoomCredential, saveRoomCredential, clearRoomCredential,
   setActiveRoom, clearActiveRoom, inviteLinkFor, setFlash
-} from './session.js?v=5';
+} from './session.js?v=6';
 import {
   SIZE, ROMAN, CIRCLED, PLAYERS, inBounds, coordLabel, pieceIndex, pieceShort,
   buildOptionsFor, legalMovesFor, hasAnyLegalMove, makeInitialState, makeSnapshot
-} from './rules.js?v=5';
+} from './rules.js?v=6';
 
 const ICON_WORKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.2" r="3.6" fill="currentColor"/><path d="M5.2 21c.4-4.7 3-7.3 6.8-7.3s6.4 2.6 6.8 7.3H5.2Z" fill="currentColor"/></svg>';
 const ICON_CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 18.4h15.6M5 8l4.3 4L12 5l2.7 7L19 8l-1.4 8.4H6.4L5 8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
@@ -62,6 +63,7 @@ const onlineBarEl = $('#onlineBar');
 const onlineDotEl = $('#onlineDot');
 const onlineStatusEl = $('#onlineStatus');
 const onlineCodeEl = $('#onlineCode');
+const onlineModeBadgeEl = $('#onlineModeBadge');
 const copyLinkBtn = $('#copyLinkBtn');
 const leaveRoomBtn = $('#leaveRoomBtn');
 const onlineActionsEl = $('#onlineActions');
@@ -144,7 +146,9 @@ function runGame({ roomParam, credential, account }) {
     rematch: [false, false],
     lastResult: null,
     drawOffer: null,
+    mode: 'standard',
     clock: {
+      initialMs: CLOCK_INITIAL_MS,
       remainingMs: [CLOCK_INITIAL_MS, CLOCK_INITIAL_MS],
       running: false,
       turn: 0,
@@ -186,8 +190,13 @@ function runGame({ roomParam, credential, account }) {
   }
 
   function normalizeClock(value) {
+    const rawInitial = Number(value && value.initialMs);
+    const initialMs = Number.isFinite(rawInitial) && rawInitial >= 1000
+      ? Math.min(3600000, rawInitial)
+      : CLOCK_INITIAL_MS;
     const fallback = {
-      remainingMs: [CLOCK_INITIAL_MS, CLOCK_INITIAL_MS],
+      initialMs,
+      remainingMs: [initialMs, initialMs],
       running: false,
       turn: 0,
       receivedAt: Date.now()
@@ -196,9 +205,10 @@ function runGame({ roomParam, credential, account }) {
     const raw = Array.isArray(value.remainingMs) ? value.remainingMs : [];
     const remainingMs = [0, 1].map(index => {
       const number = Number(raw[index]);
-      return Number.isFinite(number) ? Math.min(CLOCK_INITIAL_MS, Math.max(0, number)) : CLOCK_INITIAL_MS;
+      return Number.isFinite(number) ? Math.min(initialMs, Math.max(0, number)) : initialMs;
     });
     return {
+      initialMs,
       remainingMs,
       running: Boolean(value.running),
       turn: value.turn === 1 ? 1 : 0,
@@ -749,6 +759,7 @@ function runGame({ roomParam, credential, account }) {
     online.rematch = normalizeVotes(data.rematch);
     online.lastResult = normalizeLastResult(data.lastResult);
     online.drawOffer = data.drawOffer === 0 || data.drawOffer === 1 ? data.drawOffer : null;
+    if (data.mode === 'standard' || data.mode === 'blitz') online.mode = data.mode;
     online.clock = normalizeClock(data.clock);
   }
 
@@ -1043,6 +1054,10 @@ function runGame({ roomParam, credential, account }) {
     onlineDotEl.className = `online-dot${info.tone === 'ok' ? '' : ` ${info.tone}`}`;
     onlineCodeEl.textContent = online.code || '------';
     onlineCodeEl.hidden = false;
+    if (onlineModeBadgeEl) {
+      onlineModeBadgeEl.hidden = false;
+      onlineModeBadgeEl.textContent = t(online.mode === 'blitz' ? 'mode.blitz.name' : 'mode.standard.name');
+    }
     copyLinkBtn.hidden = false;
     leaveRoomBtn.textContent = '退出房间';
     leaveRoomBtn.disabled = false;

@@ -11,7 +11,8 @@ WebSocket 房间、合法走法校验、断线重连与双方确认的再战。
     PORT          监听端口，默认 8765
     HOST          监听地址，默认 0.0.0.0
     SANTORINI_DB  本机 SQLite 文件路径，默认 ./santorini.db
-    SANTORINI_CLOCK_MS  每人思考时间（毫秒），默认 180000
+    SANTORINI_CLOCK_MS  常规战每人思考时间（毫秒），默认 180000
+    SANTORINI_BLITZ_CLOCK_MS  闪电战每人思考时间（毫秒），默认 60000
     DATABASE_URL  PostgreSQL 连接串；配置后账号与积分存到 Postgres
 """
 
@@ -65,10 +66,19 @@ USERNAME_RE = re.compile(r"^[A-Za-z0-9_\u4e00-\u9fff]{3,16}$")
 AUTH_RATE_WINDOW = 60
 AUTH_RATE_LIMIT = 30
 AUTH_RATE: dict[str, list[float]] = {}
-try:
-    CLOCK_INITIAL_MS = max(1000, int(os.environ.get("SANTORINI_CLOCK_MS", str(3 * 60 * 1000))))
-except ValueError:
-    CLOCK_INITIAL_MS = 3 * 60 * 1000
+def _env_clock_ms(name: str, default: int) -> int:
+    try:
+        return max(1000, int(os.environ.get(name, str(default))))
+    except ValueError:
+        return default
+
+
+STANDARD_CLOCK_MS = _env_clock_ms("SANTORINI_CLOCK_MS", 3 * 60 * 1000)
+BLITZ_CLOCK_MS = _env_clock_ms("SANTORINI_BLITZ_CLOCK_MS", 60 * 1000)
+MODE_CONFIG = {
+    "standard": {"label": "常规战", "clockMs": STANDARD_CLOCK_MS},
+    "blitz": {"label": "闪电战", "clockMs": BLITZ_CLOCK_MS},
+}
 ONLINE_TTL_SECONDS = 90
 # 最近活跃的登录用户；由页面心跳、API 鉴权和 WebSocket 鉴权共同刷新。
 ONLINE_PRESENCE: dict[int, float] = {}
@@ -82,11 +92,20 @@ DIRS8 = [
 ]
 DIRS4 = [(-1, 0), (1, 0), (0, -1), (0, 1)]
 
+APP_VERSION = "1.8"
 logger = logging.getLogger("santorini")
 
 
 def touch_online_user(user_id: int) -> None:
     ONLINE_PRESENCE[user_id] = time.time()
+
+
+def normalize_mode(value: object) -> str | None:
+    return value if isinstance(value, str) and value in MODE_CONFIG else None
+
+
+def mode_clock_ms(mode: str) -> int:
+    return int(MODE_CONFIG.get(mode, MODE_CONFIG["standard"])["clockMs"])
 
 
 class ActionError(Exception):
@@ -591,8 +610,9 @@ def apply_build(game: dict, seat: int, r: int, c: int) -> None:
 # 房间与 WebSocket
 # ────────────────────────────────────────────────────────────
 class Room:
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, mode: str = "standard") -> None:
         self.code = code
+        self.mode = mode if mode in MODE_CONFIG else "standard"
         self.game = initial_state()
         self.rematch = [False, False]
         # 每个座位保存房间重连令牌、账号信息与当前 WebSocket 处理器。
@@ -601,7 +621,8 @@ class Room:
         self.rated_current_game = False
         self.last_result: dict | None = None
         self.draw_offer: int | None = None
-        self.clocks: list[float] = [float(CLOCK_INITIAL_MS), float(CLOCK_INITIAL_MS)]
+        initial_clock = float(mode_clock_ms(self.mode))
+        self.clocks: list[float] = [initial_clock, initial_clock]
         # 当前正在计时的一方从这一刻开始扣时；None 表示时钟暂停。
         self.clock_running_since: float | None = None
 
@@ -676,7 +697,7 @@ def refresh_clock(room: Room, now: float | None = None) -> None:
 
 def clock_payload(room: Room) -> dict:
     return {
-        "initialMs": CLOCK_INITIAL_MS,
+        "initialMs": mode_clock_ms(room.mode),
         "remainingMs": [round(room.clocks[0], 2), round(room.clocks[1], 2)],
         "turn": room.game["turn"],
         "running": room.clock_running_since is not None and room.game["phase"] != "over",
@@ -834,10 +855,18 @@ def queued_entry_for_ws(ws: "GameSocket") -> dict | None:
     return None
 
 
+def waiting_count(mode: str) -> int:
+    return sum(1 for entry in MATCH_QUEUE if entry.get("mode", "standard") == mode)
+
+
 def broadcast_queue_status() -> None:
-    payload = {"type": "queue_status", "waiting": len(MATCH_QUEUE)}
     for entry in MATCH_QUEUE:
-        safe_send(entry["ws"], payload)
+        mode = entry.get("mode", "standard")
+        safe_send(entry["ws"], {
+            "type": "queue_status",
+            "waiting": waiting_count(mode),
+            "mode": mode,
+        })
 
 
 def remove_from_queue(ws: "GameSocket") -> bool:
@@ -934,6 +963,7 @@ def presence_payload(room: Room) -> dict:
     refresh_clock(room)
     return {
         "room": room.code,
+        "mode": room.mode,
         "state": public_game(room.game),
         "seats": room.presence(),
         "players": [seat_public(room.seats[0]), seat_public(room.seats[1])],
@@ -1129,12 +1159,15 @@ class GameSocket(tornado.websocket.WebSocketHandler):
         if queued_entry_for_ws(self) is not None:
             raise ActionError("请先取消匹配，再加入房间。")
         user = self.authenticate_request(data)
+        mode = normalize_mode(data.get("mode") or "standard")
+        if mode is None:
+            raise ActionError("对局模式不正确。")
         cleanup_rooms()
         if len(ROOMS) >= MAX_ROOMS:
             raise ActionError("当前房间数量已达上限，请稍后再试。")
 
         code = generate_room_code()
-        room = Room(code)
+        room = Room(code, mode)
         room.seats[0] = make_seat(user, make_token(), self)
         ROOMS[code] = room
 
@@ -1234,39 +1267,44 @@ class GameSocket(tornado.websocket.WebSocketHandler):
         if queued_entry_for_ws(self) is not None:
             raise ActionError("已经在匹配队列中。")
         user = self.authenticate_request(data)
+        mode = normalize_mode(data.get("mode") or "standard")
+        if mode is None:
+            raise ActionError("对局模式不正确。")
         cleanup_rooms()
         remove_account_from_queue(user["id"], keep_ws=self)
 
-        if MATCH_QUEUE:
+        opponent_index = None
+        for index, candidate in enumerate(MATCH_QUEUE):
+            if candidate.get("mode", "standard") == mode and candidate["ws"].room_code is None:
+                opponent_index = index
+                break
+        if opponent_index is not None:
             if len(ROOMS) >= MAX_ROOMS:
                 raise ActionError("当前房间数量已达上限，请稍后再试。")
-            opponent = None
-            while MATCH_QUEUE:
-                candidate = MATCH_QUEUE.pop(0)
-                if candidate["ws"].room_code is None:
-                    opponent = candidate
-                    break
-            if opponent is not None:
-                self.start_matched_room(opponent, user)
-                broadcast_queue_status()
-                return
+            opponent = MATCH_QUEUE.pop(opponent_index)
+            self.start_matched_room(opponent, user, mode)
+            broadcast_queue_status()
+            return
 
         MATCH_QUEUE.append({
             "ws": self,
             "user": user,
             "joined_at": time.time(),
+            "mode": mode,
         })
+        waiting = waiting_count(mode)
         self.send_payload({
             "type": "queue_joined",
-            "waiting": len(MATCH_QUEUE),
-            "position": len(MATCH_QUEUE),
+            "waiting": waiting,
+            "position": waiting,
+            "mode": mode,
         })
 
-    def start_matched_room(self, opponent: dict, user: dict) -> None:
+    def start_matched_room(self, opponent: dict, user: dict, mode: str) -> None:
         opponent_ws = opponent["ws"]
         opponent_user = opponent["user"]
         code = generate_room_code()
-        room = Room(code)
+        room = Room(code, mode)
         room.seats[0] = make_seat(opponent_user, make_token(), opponent_ws)
         room.seats[1] = make_seat(user, make_token(), self)
         ROOMS[code] = room
@@ -1282,8 +1320,14 @@ class GameSocket(tornado.websocket.WebSocketHandler):
     def handle_queue_cancel(self) -> None:
         if self.room_code is not None:
             raise ActionError("当前不在匹配队列中。")
+        entry = queued_entry_for_ws(self)
+        mode = entry.get("mode", "standard") if entry else "standard"
         remove_from_queue(self)
-        self.send_payload({"type": "queue_left", "waiting": len(MATCH_QUEUE)})
+        self.send_payload({
+            "type": "queue_left",
+            "waiting": waiting_count(mode),
+            "mode": mode,
+        })
 
     def current_room(self) -> Room:
         if self.room_code is None or self.seat is None:
@@ -1353,7 +1397,8 @@ class GameSocket(tornado.websocket.WebSocketHandler):
             room.rated_current_game = False
             room.last_result = None
             room.draw_offer = None
-            room.clocks = [float(CLOCK_INITIAL_MS), float(CLOCK_INITIAL_MS)]
+            initial_clock = float(mode_clock_ms(room.mode))
+            room.clocks = [initial_clock, initial_clock]
             room.clock_running_since = None
             for index, seat in enumerate(room.seats):
                 if seat is None:
@@ -1537,6 +1582,7 @@ class HealthHandler(tornado.web.RequestHandler):
         self.set_header("Cache-Control", "no-store")
         self.finish({
             "ok": True,
+            "version": APP_VERSION,
             "rooms": len(ROOMS),
             "queued": len(MATCH_QUEUE),
             "database": "postgres" if IS_POSTGRES else "sqlite",

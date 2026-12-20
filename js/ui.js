@@ -1,6 +1,7 @@
-import { getAccount } from './api.js?v=5';
-import { consumeFlash } from './session.js?v=5';
-import { initPresence } from './presence.js?v=5';
+import './i18n.js?v=6';
+import { getAccount } from './api.js?v=6';
+import { consumeFlash } from './session.js?v=6';
+import { initPresence } from './presence.js?v=6';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 

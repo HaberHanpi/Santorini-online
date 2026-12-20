@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#083b57">
-<title>圣托里尼 · 对局</title>
+<title data-i18n="title.game">圣托里尼 · 对局</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230d6684'/%3E%3Cpath d='M14 46h36M19 42V30a13 13 0 0 1 26 0v12' fill='%23fffdf7' stroke='%23fffdf7' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='13' r='3' fill='%23f3cb77'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=5">
-<link rel="stylesheet" href="css/game.css?v=5">
-<link rel="stylesheet" href="css/responsive.css?v=5">
+<link rel="stylesheet" href="css/base.css?v=6">
+<link rel="stylesheet" href="css/game.css?v=6">
+<link rel="stylesheet" href="css/responsive.css?v=6">
 </head>
 <body>
 <div class="app">
@@ -31,9 +31,9 @@
         <path d="M12 36h32" stroke="#fffdf7" stroke-width="2.4" stroke-linecap="round"/>
       </svg>
       <div class="brand-copy">
-        <p class="kicker">AEGEAN DUEL · 双人对弈</p>
-        <h1>圣托里尼</h1>
-        <p class="brand-sub">五路棋盘 · 建塔登顶</p>
+        <p class="kicker" data-i18n="brand.kicker">AEGEAN DUEL · 双人对弈</p>
+        <h1 data-i18n="brand.name">圣托里尼</h1>
+        <p class="brand-sub" data-i18n="brand.sub">五路棋盘 · 建塔登顶</p>
       </div>
     </div>
     <div class="head-actions" role="toolbar" aria-label="对局操作">
@@ -67,6 +67,7 @@
         <div class="online-bar-info">
           <span class="online-dot" id="onlineDot" aria-hidden="true"></span>
           <span id="onlineStatus">联机房间</span>
+          <span class="online-mode-badge" id="onlineModeBadge" hidden>常规战</span>
           <span class="online-code" id="onlineCode" aria-label="房间号">------</span>
         </div>
         <div class="online-bar-actions">
@@ -201,7 +202,7 @@
 <dialog class="modal" id="rulesDialog" aria-labelledby="rulesTitle">
   <div class="modal-head">
     <div>
-      <p class="eyebrow">HOW TO PLAY · 五路变体</p>
+      <p class="eyebrow" data-i18n="eyebrow.rules">HOW TO PLAY · 五路变体</p>
       <h2 id="rulesTitle">游戏规则</h2>
     </div>
     <button class="icon-close" type="button" data-close="rulesDialog" aria-label="关闭规则">
@@ -254,6 +255,6 @@
   </div>
 </dialog>
 
-<script type="module" src="js/game.js?v=5"></script>
+<script type="module" src="js/game.js?v=6"></script>
 </body>
 </html>

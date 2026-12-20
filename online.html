@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#083b57">
-<title>圣托里尼 · 联机大厅</title>
+<title data-i18n="title.online">圣托里尼 · 联机大厅</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230d6684'/%3E%3Cpath d='M14 46h36M19 42V30a13 13 0 0 1 26 0v12' fill='%23fffdf7' stroke='%23fffdf7' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='13' r='3' fill='%23f3cb77'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=5">
-<link rel="stylesheet" href="css/pages.css?v=5">
-<link rel="stylesheet" href="css/responsive.css?v=5">
+<link rel="stylesheet" href="css/base.css?v=6">
+<link rel="stylesheet" href="css/pages.css?v=6">
+<link rel="stylesheet" href="css/responsive.css?v=6">
 </head>
 <body>
 <div class="app page-app">
@@ -24,9 +24,9 @@
         <path d="M12 36h32" stroke="#fffdf7" stroke-width="2.4" stroke-linecap="round"/>
       </svg>
       <div class="brand-copy">
-        <p class="kicker">AEGEAN DUEL · 双人对弈</p>
-        <h1>圣托里尼</h1>
-        <p class="brand-sub">五路棋盘 · 建塔登顶</p>
+        <p class="kicker" data-i18n="brand.kicker">AEGEAN DUEL · 双人对弈</p>
+        <h1 data-i18n="brand.name">圣托里尼</h1>
+        <p class="brand-sub" data-i18n="brand.sub">五路棋盘 · 建塔登顶</p>
       </div>
     </a>
     <a class="user-chip" href="profile.html" data-user-chip aria-label="查看我的账号">
@@ -38,16 +38,50 @@
   <main class="page-main">
     <a class="back-link" href="modes.html">← 返回模式选择</a>
     <div class="page-head">
-      <p class="eyebrow">ONLINE LOBBY · 异地联机</p>
+      <p class="eyebrow" data-i18n="eyebrow.lobby">ONLINE LOBBY · 异地联机</p>
       <h2 class="page-title">联机大厅</h2>
       <p class="page-lead">进入匹配大厅寻找一位对手，或者创建房间邀请好友。匹配和好友房都会在开局后计入 Elo。</p>
     </div>
 
     <p class="lobby-error" id="onlineError" role="alert" hidden></p>
 
+    <section class="panel lobby-mode-panel" aria-label="选择联机模式">
+      <div class="lobby-mode-head">
+        <div>
+          <p class="eyebrow" data-i18n="eyebrow.gameMode">GAME MODE</p>
+          <h3>选择联机模式</h3>
+        </div>
+        <p>两种模式都会计入 Elo，双方的思考时间由模式决定。</p>
+      </div>
+      <div class="lobby-mode-options" role="radiogroup" aria-label="联机模式">
+        <label class="lobby-mode-option">
+          <input type="radio" name="lobbyMode" value="standard" checked>
+          <span class="lobby-mode-body">
+            <span class="lobby-mode-time">3:00</span>
+            <span class="lobby-mode-copy">
+              <strong data-i18n="mode.standard.name">常规战</strong>
+              <small data-i18n="mode.standard.desc">每人 3 分钟思考时间</small>
+            </span>
+            <span class="lobby-mode-check" aria-hidden="true">✓</span>
+          </span>
+        </label>
+        <label class="lobby-mode-option">
+          <input type="radio" name="lobbyMode" value="blitz">
+          <span class="lobby-mode-body">
+            <span class="lobby-mode-time">1:00</span>
+            <span class="lobby-mode-copy">
+              <strong data-i18n="mode.blitz.name">闪电战</strong>
+              <small data-i18n="mode.blitz.desc">每人 1 分钟思考时间</small>
+            </span>
+            <span class="lobby-mode-check" aria-hidden="true">✓</span>
+          </span>
+        </label>
+      </div>
+    </section>
+
     <div class="lobby-grid">
       <section class="panel lobby-card" aria-label="快速匹配与创建房间">
-        <p class="eyebrow">QUICK MATCH</p>
+        <p class="eyebrow" data-i18n="eyebrow.quickMatch">QUICK MATCH</p>
         <h3>快速匹配</h3>
         <p class="lobby-online-lead">系统按进入大厅的顺序寻找对手：先进入的一方执红，后进入的一方执蓝。</p>
 
@@ -86,7 +120,7 @@
       </section>
 
       <section class="panel lobby-card" aria-label="加入好友房间">
-        <p class="eyebrow">JOIN A ROOM</p>
+        <p class="eyebrow" data-i18n="eyebrow.joinRoom">JOIN A ROOM</p>
         <h3>加入好友的房间</h3>
         <p class="lobby-online-lead">输入好友发来的 6 位房间号，或者打开好友分享的邀请链接自动填入。</p>
 
@@ -111,7 +145,46 @@
     </div>
   </main>
 </div>
+<dialog class="modal create-room-dialog" id="createRoomDialog" aria-labelledby="createRoomTitle">
+  <div class="modal-head">
+    <div>
+      <p class="eyebrow" data-i18n="eyebrow.createRoom">CREATE ROOM</p>
+      <h2 id="createRoomTitle">创建房间 · 选择模式</h2>
+    </div>
+    <button class="icon-close" id="createRoomCloseBtn" type="button" aria-label="关闭">×</button>
+  </div>
+  <p class="create-room-lead">选择本房间的思考时间。房间创建后，好友通过房间号或邀请链接加入即可开始对局。</p>
+  <div class="lobby-mode-options lobby-mode-options--dialog" role="radiogroup" aria-label="房间模式">
+    <label class="lobby-mode-option">
+      <input type="radio" name="createMode" value="standard" checked>
+      <span class="lobby-mode-body">
+        <span class="lobby-mode-time">3:00</span>
+        <span class="lobby-mode-copy">
+          <strong data-i18n="mode.standard.name">常规战</strong>
+          <small data-i18n="mode.standard.desc">每人 3 分钟思考时间</small>
+        </span>
+        <span class="lobby-mode-check" aria-hidden="true">✓</span>
+      </span>
+    </label>
+    <label class="lobby-mode-option">
+      <input type="radio" name="createMode" value="blitz">
+      <span class="lobby-mode-body">
+        <span class="lobby-mode-time">1:00</span>
+        <span class="lobby-mode-copy">
+          <strong data-i18n="mode.blitz.name">闪电战</strong>
+          <small data-i18n="mode.blitz.desc">每人 1 分钟思考时间</small>
+        </span>
+        <span class="lobby-mode-check" aria-hidden="true">✓</span>
+      </span>
+    </label>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-ghost" id="createRoomCancelBtn" type="button">取消</button>
+    <button class="btn btn-primary" id="createRoomConfirmBtn" type="button">创建房间</button>
+  </div>
+</dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="js/online.js?v=5"></script>
+<script type="module" src="js/online.js?v=6"></script>
 </body>
 </html>

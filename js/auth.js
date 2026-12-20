@@ -1,7 +1,7 @@
-import { apiRequest, getAccount, setAccount, clearAccountOnly, safeNextPage } from './api.js?v=5';
-import { $ } from './ui.js?v=5';
-import { sanitizeRoomCode } from './session.js?v=5';
-import { openTutorial } from './tutorial.js?v=5';
+import { apiRequest, getAccount, setAccount, clearAccountOnly, safeNextPage } from './api.js?v=6';
+import { $ } from './ui.js?v=6';
+import { sanitizeRoomCode } from './session.js?v=6';
+import { openTutorial } from './tutorial.js?v=6';
 
 const TUTORIAL_PENDING_KEY = 'santorini-tutorial-pending-v1';
 

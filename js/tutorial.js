@@ -1,8 +1,10 @@
+import { t } from './i18n.js?v=6';
+
 const TUTORIAL_HTML = `
 <dialog class="modal tutorial-dialog" id="tutorialDialog" aria-labelledby="tutorialTitle">
   <div class="tutorial-hero">
     <div class="tutorial-hero-content">
-      <p class="eyebrow">NEW PLAYER GUIDE · 新手教程</p>
+      <p class="eyebrow">${t('eyebrow.tutorial')}</p>
       <h2 id="tutorialTitle">欢迎来到圣托里尼</h2>
       <p class="tutorial-sub">两枚工匠，五乘五棋盘。移动、建造，率先登上第三层。</p>
       <div class="tutorial-chips" aria-label="教程要点">

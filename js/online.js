@@ -1,9 +1,10 @@
-import { requireAuth, getAccount, clearAccountOnly, clearAccountStorage, loginUrl } from './api.js?v=5';
-import { $, initShell, showToast } from './ui.js?v=5';
+import { requireAuth, getAccount, clearAccountOnly, clearAccountStorage, loginUrl } from './api.js?v=6';
+import { $, initShell, showToast } from './ui.js?v=6';
+import { t, format } from './i18n.js?v=6';
 import {
   sanitizeRoomCode, saveRoomCredential, readRoomCredential,
   getActiveRoom, setActiveRoom
-} from './session.js?v=5';
+} from './session.js?v=6';
 
 const quickMatchBtn = $('#quickMatchBtn');
 const quickMatchLabel = $('#quickMatchLabel');
@@ -19,6 +20,12 @@ const queueCancelBtn = $('#queueCancelBtn');
 const resumeBox = $('#resumeBox');
 const resumeLink = $('#resumeLink');
 const resumeCodeEl = $('#resumeRoomCode');
+const lobbyModeInputs = Array.from(document.querySelectorAll('input[name="lobbyMode"]'));
+const createModeInputs = Array.from(document.querySelectorAll('input[name="createMode"]'));
+const createRoomDialog = $('#createRoomDialog');
+const createRoomCloseBtn = $('#createRoomCloseBtn');
+const createRoomCancelBtn = $('#createRoomCancelBtn');
+const createRoomConfirmBtn = $('#createRoomConfirmBtn');
 
 let socket = null;
 let busy = false;
@@ -27,6 +34,22 @@ let queuedAt = 0;
 let waiting = 0;
 let queueTimer = null;
 let modeLabel = '';
+let requestedMode = 'standard';
+let queuedMode = 'standard';
+
+function modeDisplay(mode) {
+  return t(mode === 'blitz' ? 'mode.blitz.name' : 'mode.standard.name');
+}
+
+function selectedLobbyMode() {
+  const checked = lobbyModeInputs.find(input => input.checked);
+  return checked && checked.value === 'blitz' ? 'blitz' : 'standard';
+}
+
+function selectedCreateMode() {
+  const checked = createModeInputs.find(input => input.checked);
+  return checked && checked.value === 'blitz' ? 'blitz' : 'standard';
+}
 
 function showError(message) {
   errorEl.textContent = message || '';
@@ -44,6 +67,7 @@ function setBusy(nextBusy, label = '') {
   createRoomBtn.disabled = nextBusy;
   joinRoomBtn.disabled = nextBusy;
   joinCodeInput.disabled = nextBusy;
+  lobbyModeInputs.forEach(input => { input.disabled = nextBusy; });
   quickMatchLabel.textContent = nextBusy && label === 'queue' ? '正在进入匹配…' : '快速匹配';
   createRoomLabel.textContent = nextBusy && label === 'create' ? '正在创建房间…' : '创建房间';
   joinRoomBtn.textContent = nextBusy && label === 'join' ? '加入中…' : '加入';
@@ -56,7 +80,11 @@ function queueElapsedText() {
 
 function renderQueueStatus() {
   if (!queued) return;
-  queueStatusEl.textContent = `已等待 ${queueElapsedText()} · 大厅 ${Math.max(1, waiting)} 人`;
+  queueStatusEl.textContent = format('queue.status', {
+    mode: modeDisplay(queuedMode),
+    time: queueElapsedText(),
+    count: Math.max(1, waiting)
+  });
 }
 
 function startQueueTimer() {
@@ -96,6 +124,8 @@ function resetToIdle() {
   queued = false;
   waiting = 0;
   queuedAt = 0;
+  requestedMode = 'standard';
+  queuedMode = 'standard';
   queueBox.hidden = true;
   closeSocket();
   setBusy(false);
@@ -121,6 +151,7 @@ function handleMessage(event) {
     busy = false;
     queued = true;
     queuedAt = Date.now();
+    queuedMode = data.mode === 'blitz' ? 'blitz' : (data.mode === 'standard' ? 'standard' : requestedMode);
     waiting = Math.max(1, Number(data.waiting) || 1);
     setBusy(true, 'queued');
     queueBox.hidden = false;
@@ -132,6 +163,7 @@ function handleMessage(event) {
 
   if (data.type === 'queue_status') {
     if (!queued) return;
+    if (data.mode === 'blitz' || data.mode === 'standard') queuedMode = data.mode;
     waiting = Math.max(1, Number(data.waiting) || 1);
     renderQueueStatus();
     return;
@@ -242,8 +274,10 @@ function startMatchmaking() {
     window.location.replace(loginUrl('online.html', '请先登录账号。'));
     return;
   }
+  const mode = selectedLobbyMode();
+  requestedMode = mode;
   setBusy(true, 'queue');
-  connectAndSend({ type: 'queue_join', token: account.token });
+  connectAndSend({ type: 'queue_join', token: account.token, mode });
 }
 
 function cancelMatchmaking() {
@@ -256,7 +290,7 @@ function cancelMatchmaking() {
   showToast('已取消匹配。');
 }
 
-function createRoom() {
+function openCreateRoomDialog() {
   if (busy || queued) return;
   clearError();
   const account = getAccount();
@@ -264,8 +298,26 @@ function createRoom() {
     window.location.replace(loginUrl('online.html', '请先登录账号。'));
     return;
   }
+  const initialMode = selectedLobbyMode();
+  createModeInputs.forEach(input => { input.checked = input.value === initialMode; });
+  if (createRoomDialog && typeof createRoomDialog.showModal === 'function') {
+    createRoomDialog.showModal();
+  } else {
+    createRoomWithMode(initialMode);
+  }
+}
+
+function createRoomWithMode(mode) {
+  if (busy || queued) return;
+  clearError();
+  const account = getAccount();
+  if (!account) {
+    window.location.replace(loginUrl('online.html', '请先登录账号。'));
+    return;
+  }
+  requestedMode = mode === 'blitz' ? 'blitz' : 'standard';
   setBusy(true, 'create');
-  connectAndSend({ type: 'create', token: account.token });
+  connectAndSend({ type: 'create', token: account.token, mode: requestedMode });
 }
 
 function joinRoom() {
@@ -298,7 +350,7 @@ function joinRoom() {
   updateResumeBox();
 
   quickMatchBtn.addEventListener('click', startMatchmaking);
-  createRoomBtn.addEventListener('click', createRoom);
+  createRoomBtn.addEventListener('click', openCreateRoomDialog);
   queueCancelBtn.addEventListener('click', cancelMatchmaking);
   joinForm.addEventListener('submit', event => {
     event.preventDefault();
@@ -307,6 +359,20 @@ function joinRoom() {
   joinCodeInput.addEventListener('input', () => {
     joinCodeInput.value = sanitizeRoomCode(joinCodeInput.value);
   });
+  if (createRoomDialog) {
+    createRoomDialog.addEventListener('click', event => {
+      if (event.target === createRoomDialog) createRoomDialog.close();
+    });
+  }
+  if (createRoomCloseBtn) createRoomCloseBtn.addEventListener('click', () => createRoomDialog && createRoomDialog.close());
+  if (createRoomCancelBtn) createRoomCancelBtn.addEventListener('click', () => createRoomDialog && createRoomDialog.close());
+  if (createRoomConfirmBtn) {
+    createRoomConfirmBtn.addEventListener('click', () => {
+      const mode = selectedCreateMode();
+      if (createRoomDialog && createRoomDialog.open) createRoomDialog.close();
+      createRoomWithMode(mode);
+    });
+  }
 
   window.addEventListener('pagehide', () => {
     stopQueueTimer();
