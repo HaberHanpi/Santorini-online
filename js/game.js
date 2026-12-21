@@ -1,18 +1,18 @@
 import {
   requireAuth, getAccount, updateAccountUser, clearAccountOnly, clearAccountStorage, loginUrl
-} from './api.js?v=14';
-import { $, escapeHtml, showToast, initDialogClose } from './ui.js?v=14';
-import { initPresence, refreshPresence } from './presence.js?v=14';
-import { t } from './i18n.js?v=14';
-import { formatRating } from './ranks.js?v=14';
+} from './api.js?v=18';
+import { $, escapeHtml, showToast, initDialogClose } from './ui.js?v=18';
+import { initPresence, refreshPresence } from './presence.js?v=18';
+import { t } from './i18n.js?v=18';
+import { formatRating } from './ranks.js?v=18';
 import {
   sanitizeRoomCode, readRoomCredential, saveRoomCredential, clearRoomCredential,
   setActiveRoom, clearActiveRoom, inviteLinkFor, setFlash
-} from './session.js?v=14';
+} from './session.js?v=18';
 import {
   SIZE, ROMAN, CIRCLED, PLAYERS, inBounds, coordLabel, pieceIndex, pieceShort,
   buildOptionsFor, legalMovesFor, hasAnyLegalMove, makeInitialState, makeSnapshot
-} from './rules.js?v=14';
+} from './rules.js?v=18';
 
 const ICON_WORKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.2" r="3.6" fill="currentColor"/><path d="M5.2 21c.4-4.7 3-7.3 6.8-7.3s6.4 2.6 6.8 7.3H5.2Z" fill="currentColor"/></svg>';
 const ICON_CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 18.4h15.6M5 8l4.3 4L12 5l2.7 7L19 8l-1.4 8.4H6.4L5 8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/></svg>';

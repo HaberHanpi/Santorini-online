@@ -1,0 +1,94 @@
+/* 对局复盘页面 */
+.replay-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 22px;
+  align-items: start;
+}
+.replay-board-area { min-width: 0; }
+.replay-board-area .board-shell { width: min(100%, 620px); }
+.replay-sidebar { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.replay-controls { padding: 14px 16px; }
+.replay-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.replay-step-head strong {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+}
+#replayTurnLabel { color: #687e8c; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+.replay-slider { width: 100%; margin: 4px 0 12px; accent-color: #c98c35; cursor: pointer; }
+.replay-buttons { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 6px; }
+.replay-buttons .btn { justify-content: center; padding: 8px 7px; font-size: 11px; text-align: center; box-shadow: none; }
+.replay-buttons .btn:disabled { opacity: .42; cursor: default; }
+.replay-action {
+  min-height: 2.9em;
+  margin: 11px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 45, 64, .04);
+  color: #506878;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.replay-eval-card { margin: 0; }
+
+.replay-info { padding: 15px 16px; }
+.replay-info-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.replay-result-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.replay-result-tag.is-red { background: rgba(190, 75, 58, .12); color: #a84333; }
+.replay-result-tag.is-blue { background: rgba(47, 98, 179, .12); color: #2f5fa8; }
+.replay-result-tag.is-draw { background: rgba(15, 45, 64, .08); color: #667986; }
+.replay-mode-tag { color: #7a8d99; font-size: 10px; font-weight: 800; }
+.replay-reason { margin: 0 0 11px; color: #5f7584; font-size: 11.5px; line-height: 1.5; }
+.replay-players { display: flex; flex-direction: column; gap: 6px; }
+.replay-player-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: rgba(15, 45, 64, .035);
+  color: #3e5766;
+  font-size: 11.5px;
+}
+.replay-color-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.replay-player-line.is-red .replay-color-dot { background: #c4553f; }
+.replay-player-line.is-blue .replay-color-dot { background: #386dbb; }
+.replay-player-line strong {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.replay-player-rating { color: #7d909c; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.replay-player-seat { margin-left: auto; color: #8a9ca7; font-size: 9.5px; font-weight: 800; }
+.replay-meta { margin: 10px 0 0; color: #8a9ca7; font-size: 10.5px; }
+
+@media (max-width: 900px) {
+  .replay-layout { grid-template-columns: 1fr; }
+  .replay-board-area .board-shell { width: min(100%, 620px); }
+}
+@media (max-width: 520px) {
+  .replay-buttons { grid-template-columns: 1fr 1fr; }
+  .replay-controls, .replay-info { padding: 13px; }
+}

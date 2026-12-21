@@ -1,8 +1,8 @@
-import { t } from './i18n.js?v=14';
-import { getAccount } from './api.js?v=14';
-import { consumeFlash } from './session.js?v=14';
-import { initPresence } from './presence.js?v=14';
-import { formatRating } from './ranks.js?v=14';
+import { t } from './i18n.js?v=18';
+import { getAccount } from './api.js?v=18';
+import { consumeFlash } from './session.js?v=18';
+import { initPresence } from './presence.js?v=18';
+import { formatRating } from './ranks.js?v=18';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -28,7 +28,21 @@ export function applyHeaderAccount() {
   const account = getAccount();
   const user = account && account.user;
   const initial = user ? (Array.from(user.username.trim())[0] || '玩').toUpperCase() : '玩';
-  document.querySelectorAll('[data-user-initial]').forEach(el => { el.textContent = initial; });
+  document.querySelectorAll('[data-user-initial]').forEach(el => {
+    if (user && user.avatarUrl) {
+      el.textContent = '';
+      let image = el.querySelector('img');
+      if (!image) {
+        image = document.createElement('img');
+        image.className = 'user-chip-avatar-img';
+        image.alt = '';
+        el.appendChild(image);
+      }
+      image.src = user.avatarUrl;
+    } else {
+      el.textContent = initial;
+    }
+  });
   document.querySelectorAll('[data-user-name]').forEach(el => {
     el.textContent = user ? user.username : '未登录';
     if (user && user.isAdmin) {

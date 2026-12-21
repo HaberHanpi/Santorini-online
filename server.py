@@ -14,11 +14,14 @@ WebSocket 房间、合法走法校验、断线重连与双方确认的再战。
     SANTORINI_CLOCK_MS  常规战每人思考时间（毫秒），默认 180000
     SANTORINI_BLITZ_CLOCK_MS  闪电战每人思考时间（毫秒），默认 60000
     SANTORINI_ADMIN_USERNAMES  管理员用户名列表，英文逗号分隔
+    SANTORINI_AVATAR_UPLOAD  设为 1 才启用头像上传，默认暂停
     DATABASE_URL  PostgreSQL 连接串；配置后账号与积分存到 Postgres
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -86,6 +89,16 @@ ADMIN_USERNAMES = {
     if name.strip()
 }
 ONLINE_TTL_SECONDS = 90
+AVATAR_MAX_BYTES = 2 * 1024 * 1024
+AVATAR_MAX_BODY_BYTES = 4 * 1024 * 1024
+# 头像上传暂时停用；配置 SANTORINI_AVATAR_UPLOAD=1 可重新启用。
+AVATAR_UPLOAD_ENABLED = os.environ.get("SANTORINI_AVATAR_UPLOAD", "0") == "1"
+AVATAR_EXTENSIONS = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
 DISCUSSION_PAGE_SIZE = 15
 DISCUSSION_CATEGORIES = ("general", "rules", "strategy", "review", "feedback")
 DISCUSSION_TITLE_LIMIT = 80
@@ -191,7 +204,10 @@ def init_db() -> None:
                 losses INTEGER NOT NULL DEFAULT 0,
                 created_at BIGINT NOT NULL,
                 is_admin INTEGER NOT NULL DEFAULT 0,
-                is_banned INTEGER NOT NULL DEFAULT 0
+                is_banned INTEGER NOT NULL DEFAULT 0,
+                avatar_mime TEXT,
+                avatar_data TEXT,
+                avatar_updated_at BIGINT NOT NULL DEFAULT 0
             )
         """))
         conn.execute(sql_query("""
@@ -230,16 +246,49 @@ def init_db() -> None:
             )
         """))
         conn.execute(sql_query("CREATE INDEX IF NOT EXISTS idx_discussion_replies_thread ON discussion_replies(discussion_id, id)"))
+        conn.execute(sql_query(f"""
+            CREATE TABLE IF NOT EXISTS game_replays (
+                id {id_clause},
+                room_code TEXT,
+                mode TEXT NOT NULL DEFAULT 'standard',
+                red_user_id INTEGER,
+                red_name TEXT NOT NULL,
+                blue_user_id INTEGER,
+                blue_name TEXT NOT NULL,
+                red_rating_before INTEGER,
+                red_rating_after INTEGER,
+                blue_rating_before INTEGER,
+                blue_rating_after INTEGER,
+                winner_seat INTEGER,
+                win_reason TEXT,
+                move_count INTEGER NOT NULL DEFAULT 0,
+                step_count INTEGER NOT NULL DEFAULT 0,
+                steps_json TEXT NOT NULL,
+                created_at BIGINT NOT NULL
+            )
+        """))
+        conn.execute(sql_query("CREATE INDEX IF NOT EXISTS idx_game_replays_red ON game_replays(red_user_id, created_at)"))
+        conn.execute(sql_query("CREATE INDEX IF NOT EXISTS idx_game_replays_blue ON game_replays(blue_user_id, created_at)"))
+        conn.execute(sql_query("CREATE INDEX IF NOT EXISTS idx_game_replays_created ON game_replays(created_at)"))
         # 兼容旧数据库：补充管理员与封禁字段。
         if IS_POSTGRES:
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0")
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_mime TEXT")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_data TEXT")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_updated_at BIGINT NOT NULL DEFAULT 0")
         else:
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
             if "is_admin" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
             if "is_banned" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0")
+            if "avatar_mime" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN avatar_mime TEXT")
+            if "avatar_data" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN avatar_data TEXT")
+            if "avatar_updated_at" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN avatar_updated_at BIGINT NOT NULL DEFAULT 0")
         for admin_key in ADMIN_USERNAMES:
             conn.execute(
                 sql_query("UPDATE users SET is_admin = 1 WHERE username_key = ?"),
@@ -294,6 +343,8 @@ def token_digest(token: str) -> str:
 
 
 def row_to_user(row) -> dict:
+    keys = row.keys() if hasattr(row, "keys") else ()
+    avatar_updated_at = int(row["avatar_updated_at"]) if "avatar_updated_at" in keys else 0
     return {
         "id": int(row["id"]),
         "username": row["username"],
@@ -303,10 +354,12 @@ def row_to_user(row) -> dict:
         "losses": int(row["losses"]),
         "is_admin": bool(row["is_admin"]),
         "is_banned": bool(row["is_banned"]),
+        "avatar_updated_at": avatar_updated_at,
     }
 
 
 def public_user(user: dict) -> dict:
+    avatar_updated_at = int(user.get("avatar_updated_at") or 0)
     return {
         "id": user["id"],
         "username": user["username"],
@@ -316,6 +369,7 @@ def public_user(user: dict) -> dict:
         "losses": user["losses"],
         "isAdmin": bool(user.get("is_admin", False)),
         "isBanned": bool(user.get("is_banned", False)),
+        "avatarUrl": f"/api/avatar/{user['id']}?v={avatar_updated_at}" if avatar_updated_at > 0 else "",
     }
 
 
@@ -336,7 +390,8 @@ def user_for_token(token: object) -> dict | None:
     with db_session() as conn:
         row = conn.execute(
             sql_query("""
-                SELECT u.id, u.username, u.rating, u.games, u.wins, u.losses, u.is_admin, u.is_banned
+                SELECT u.id, u.username, u.rating, u.games, u.wins, u.losses,
+                       u.is_admin, u.is_banned, u.avatar_updated_at
                 FROM sessions s
                 JOIN users u ON u.id = s.user_id
                 WHERE s.token_hash = ? AND s.expires_at > ?
@@ -437,6 +492,8 @@ def delete_account(user_id: int, password: object) -> tuple[int, dict]:
         conn.execute(sql_query("DELETE FROM sessions WHERE user_id = ?"), (user_id,))
         conn.execute(sql_query("UPDATE discussions SET author_id = NULL, author_name = ? WHERE author_id = ?"), ("已注销用户", user_id))
         conn.execute(sql_query("UPDATE discussion_replies SET author_id = NULL, author_name = ? WHERE author_id = ?"), ("已注销用户", user_id))
+        conn.execute(sql_query("UPDATE game_replays SET red_user_id = NULL, red_name = ? WHERE red_user_id = ?"), ("已注销用户", user_id))
+        conn.execute(sql_query("UPDATE game_replays SET blue_user_id = NULL, blue_name = ? WHERE blue_user_id = ?"), ("已注销用户", user_id))
         conn.execute(sql_query("DELETE FROM users WHERE id = ?"), (user_id,))
     ONLINE_PRESENCE.pop(user_id, None)
     try:
@@ -467,6 +524,95 @@ def fetch_leaderboard() -> list[dict]:
         }
         for index, row in enumerate(rows)
     ]
+
+
+def fetch_user_replays(user_id: int) -> list[dict]:
+    with db_session() as conn:
+        rows = conn.execute(
+            sql_query("""
+                SELECT id, mode, red_user_id, red_name, blue_user_id, blue_name,
+                       red_rating_before, red_rating_after, blue_rating_before, blue_rating_after,
+                       winner_seat, win_reason, move_count, step_count, created_at
+                FROM game_replays
+                WHERE red_user_id = ? OR blue_user_id = ?
+                ORDER BY created_at DESC, id DESC
+                LIMIT 30
+            """),
+            (user_id, user_id),
+        ).fetchall()
+    replays = []
+    for row in rows:
+        is_red = row["red_user_id"] is not None and int(row["red_user_id"]) == user_id
+        my_seat = 0 if is_red else 1
+        opponent_name = row["blue_name"] if my_seat == 0 else row["red_name"]
+        winner_seat = row["winner_seat"]
+        if winner_seat is None:
+            result = "draw"
+        else:
+            result = "win" if int(winner_seat) == my_seat else "loss"
+        replays.append({
+            "id": int(row["id"]),
+            "mode": row["mode"],
+            "opponentName": opponent_name,
+            "mySeat": my_seat,
+            "result": result,
+            "winnerSeat": int(winner_seat) if winner_seat is not None else None,
+            "winReason": row["win_reason"],
+            "moveCount": int(row["move_count"]),
+            "stepCount": int(row["step_count"]),
+            "playedAt": int(row["created_at"]),
+            "myRatingBefore": int(row["red_rating_before"] if my_seat == 0 else row["blue_rating_before"]),
+            "myRatingAfter": int(row["red_rating_after"] if my_seat == 0 else row["blue_rating_after"]),
+            "opponentRatingBefore": int(row["blue_rating_before"] if my_seat == 0 else row["red_rating_before"]),
+            "opponentRatingAfter": int(row["blue_rating_after"] if my_seat == 0 else row["red_rating_after"]),
+        })
+    return replays
+
+
+def fetch_game_replay(replay_id: int, user: dict) -> dict:
+    with db_session() as conn:
+        row = conn.execute(
+            sql_query("SELECT * FROM game_replays WHERE id = ?"), (replay_id,)
+        ).fetchone()
+    if row is None:
+        raise ApiError(404, "复盘不存在或已删除。")
+    is_red = row["red_user_id"] is not None and int(row["red_user_id"]) == user["id"]
+    is_blue = row["blue_user_id"] is not None and int(row["blue_user_id"]) == user["id"]
+    if not (is_red or is_blue or user.get("is_admin")):
+        raise ApiError(403, "只能查看自己的对局复盘。")
+    try:
+        steps = json.loads(row["steps_json"] or "[]")
+    except (TypeError, ValueError):
+        steps = []
+    if not isinstance(steps, list):
+        steps = []
+
+    def player_json(name: str, user_id, rating_before, rating_after, is_me: bool) -> dict:
+        return {
+            "id": int(user_id) if user_id is not None else None,
+            "name": name,
+            "ratingBefore": int(rating_before) if rating_before is not None else None,
+            "ratingAfter": int(rating_after) if rating_after is not None else None,
+            "isMe": bool(is_me),
+        }
+
+    winner_seat = row["winner_seat"]
+    return {
+        "id": int(row["id"]),
+        "mode": row["mode"],
+        "playedAt": int(row["created_at"]),
+        "winnerSeat": int(winner_seat) if winner_seat is not None else None,
+        "winReason": row["win_reason"],
+        "moveCount": int(row["move_count"]),
+        "stepCount": len(steps),
+        "red": player_json(
+            row["red_name"], row["red_user_id"], row["red_rating_before"], row["red_rating_after"], is_red
+        ),
+        "blue": player_json(
+            row["blue_name"], row["blue_user_id"], row["blue_rating_before"], row["blue_rating_after"], is_blue
+        ),
+        "steps": steps,
+    }
 
 
 def clean_discussion_text(value: object, min_length: int, max_length: int, message: str) -> str:
@@ -691,6 +837,22 @@ def public_game(game: dict) -> dict:
     }
 
 
+def replay_snapshot(game: dict) -> dict:
+    """复盘用的精简局面快照，不包含日志和动画临时字段。"""
+    return {
+        "board": [row[:] for row in game["board"]],
+        "pieces": [
+            {"id": piece["id"], "player": piece["player"], "r": piece["r"], "c": piece["c"]}
+            for piece in game["pieces"]
+        ],
+        "turn": game["turn"],
+        "phase": game["phase"],
+        "winner": game["winner"],
+        "winReason": game["winReason"],
+        "moveCount": game["moveCount"],
+    }
+
+
 def in_bounds(r: int, c: int) -> bool:
     return 0 <= r < SIZE and 0 <= c < SIZE
 
@@ -868,6 +1030,7 @@ class Room:
         self.code = code
         self.mode = mode if mode in MODE_CONFIG else "standard"
         self.game = initial_state()
+        self.replay_steps: list[dict] = [replay_snapshot(self.game)]
         self.rematch = [False, False]
         # 每个座位保存房间重连令牌、账号信息与当前 WebSocket 处理器。
         self.seats: list[dict | None] = [None, None]
@@ -1029,6 +1192,9 @@ def finalize_rated_game(room: Room) -> None:
     if room.game["phase"] != "over" or room.rated_current_game:
         return
     room.rated_current_game = True
+    final_snapshot = replay_snapshot(room.game)
+    if not room.replay_steps or room.replay_steps[-1] != final_snapshot:
+        room.replay_steps.append(final_snapshot)
     seat0, seat1 = room.seats
     winner_seat = room.game.get("winner")
     is_draw = winner_seat is None and room.game.get("winReason") == "draw"
@@ -1072,6 +1238,34 @@ def finalize_rated_game(room: Room) -> None:
                     WHERE id = ?
                 """),
                 (new1, wins1, wins0, seat1["user_id"]),
+            )
+            steps_json = json.dumps(room.replay_steps, ensure_ascii=False, separators=(",", ":"))
+            conn.execute(
+                sql_query("""
+                    INSERT INTO game_replays
+                        (room_code, mode, red_user_id, red_name, blue_user_id, blue_name,
+                         red_rating_before, red_rating_after, blue_rating_before, blue_rating_after,
+                         winner_seat, win_reason, move_count, step_count, steps_json, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """),
+                (
+                    room.code,
+                    room.mode,
+                    seat0["user_id"],
+                    row0["username"],
+                    seat1["user_id"],
+                    row1["username"],
+                    rating0,
+                    new0,
+                    rating1,
+                    new1,
+                    winner_seat,
+                    room.game.get("winReason"),
+                    int(room.game.get("moveCount") or 0),
+                    len(room.replay_steps),
+                    steps_json,
+                    int(time.time()),
+                ),
             )
 
         totals0 = {"rating": new0, "games": int(row0["games"]) + 1, "wins": int(row0["wins"]) + wins0, "losses": int(row0["losses"]) + wins1}
@@ -1618,6 +1812,7 @@ class GameSocket(tornado.websocket.WebSocketHandler):
             raise ActionError("移动指令格式不正确。")
         r, c = to.get("r"), to.get("c")
         apply_move(room.game, self.seat, piece_id, r, c)
+        room.replay_steps.append(replay_snapshot(room.game))
         if room.game["phase"] == "over":
             room.draw_offer = None
         finalize_rated_game(room)
@@ -1631,6 +1826,7 @@ class GameSocket(tornado.websocket.WebSocketHandler):
             return
         r, c = data.get("r"), data.get("c")
         apply_build(room.game, self.seat, r, c)
+        room.replay_steps.append(replay_snapshot(room.game))
         if room.game["phase"] == "over":
             room.draw_offer = None
         finalize_rated_game(room)
@@ -1654,6 +1850,7 @@ class GameSocket(tornado.websocket.WebSocketHandler):
                 if ws is not None and getattr(ws, "room_code", None) == room.code:
                     ws.seat = index
             room.game = initial_state()
+            room.replay_steps = [replay_snapshot(room.game)]
             room.rematch = [False, False]
             room.rated_current_game = False
             room.last_result = None
@@ -1812,7 +2009,7 @@ class IndexHandler(tornado.web.RequestHandler):
 ALLOWED_PAGES = {
     "index.html", "menu.html", "profile.html", "modes.html",
     "online.html", "leaderboard.html", "game.html",
-    "discussions.html", "discussion.html", "admin.html",
+    "discussions.html", "discussion.html", "admin.html", "replay.html",
 }
 
 
@@ -1872,11 +2069,11 @@ class ApiHandler(tornado.web.RequestHandler):
             self.set_status(500)
             self.finish({"ok": False, "error": "服务器开小差了，请稍后重试。"})
 
-    def read_json(self) -> dict:
+    def read_json(self, max_bytes: int = MAX_API_BODY) -> dict:
         body = self.request.body
         if not body:
             return {}
-        if len(body) > MAX_API_BODY:
+        if len(body) > max_bytes:
             raise ApiError(413, "请求内容过长。")
         try:
             data = json.loads(body.decode("utf-8"))
@@ -1989,6 +2186,11 @@ def admin_user_json(row) -> dict:
 
 def admin_list_users(search: str) -> list[dict]:
     term = f"%{search.strip().lower()}%"
+    now = time.time()
+    for user_id, last_seen in list(ONLINE_PRESENCE.items()):
+        if now - last_seen > ONLINE_TTL_SECONDS:
+            ONLINE_PRESENCE.pop(user_id, None)
+    online_ids = {user_id for user_id, last_seen in ONLINE_PRESENCE.items() if now - last_seen <= ONLINE_TTL_SECONDS}
     with db_session() as conn:
         rows = conn.execute(
             sql_query("""
@@ -2000,7 +2202,14 @@ def admin_list_users(search: str) -> list[dict]:
             """),
             (term,),
         ).fetchall()
-    return [admin_user_json(row) for row in rows]
+    users = []
+    for row in rows:
+        item = admin_user_json(row)
+        user_id = item["id"]
+        item["isOnline"] = bool(not item["isBanned"] and user_id in online_ids)
+        item["lastSeenAt"] = int(ONLINE_PRESENCE.get(user_id, 0))
+        users.append(item)
+    return users
 
 
 def admin_set_banned(admin: dict, target_id: int, banned: object) -> tuple[int, dict]:
@@ -2020,6 +2229,7 @@ def admin_set_banned(admin: dict, target_id: int, banned: object) -> tuple[int, 
             conn.execute(sql_query("DELETE FROM sessions WHERE user_id = ?"), (target_id,))
         updated = conn.execute(sql_query("SELECT * FROM users WHERE id = ?"), (target_id,)).fetchone()
     if banned:
+        ONLINE_PRESENCE.pop(target_id, None)
         try:
             evict_account_connections(
                 target_id,
@@ -2082,6 +2292,125 @@ class AdminUserActionHandler(ApiHandler):
                 return admin_set_admin(admin, target_id, data.get("admin"))
             raise ApiError(404, "未知的管理操作。")
         self.execute_api(run)
+
+
+def detect_image_type(raw: bytes) -> str | None:
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def save_avatar(user: dict, data: dict) -> tuple[int, dict]:
+    filename = data.get("filename")
+    data_url = data.get("dataUrl")
+    if not isinstance(filename, str) or not isinstance(data_url, str):
+        raise ApiError(400, "请选择要上传的头像文件。")
+    extension = Path(filename).suffix.lower()
+    expected_mime = AVATAR_EXTENSIONS.get(extension)
+    if expected_mime is None:
+        raise ApiError(400, "仅支持 JPG、JPEG、PNG、WebP 图片。")
+    match = re.match(r"^data:(image/[A-Za-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$", data_url.strip(), re.S)
+    if match is None:
+        raise ApiError(400, "图片文件格式不正确。")
+    declared_mime = match.group(1).lower()
+    if declared_mime == "image/jpg":
+        declared_mime = "image/jpeg"
+    if declared_mime != expected_mime:
+        raise ApiError(400, "图片内容与文件类型不匹配。")
+    try:
+        raw = base64.b64decode(re.sub(r"\s+", "", match.group(2)), validate=True)
+    except (binascii.Error, ValueError):
+        raise ApiError(400, "图片文件格式不正确。")
+    if not raw:
+        raise ApiError(400, "图片文件内容为空。")
+    if len(raw) > AVATAR_MAX_BYTES:
+        raise ApiError(400, "头像大小需在 2 MB 以内。")
+    detected_mime = detect_image_type(raw)
+    if detected_mime is None or detected_mime != expected_mime:
+        raise ApiError(400, "图片内容与文件类型不匹配。")
+    encoded = base64.b64encode(raw).decode("ascii")
+    now = int(time.time())
+    with db_session() as conn:
+        row = conn.execute(sql_query("SELECT id FROM users WHERE id = ?"), (user["id"],)).fetchone()
+        if row is None:
+            raise ApiError(404, "账号不存在。")
+        conn.execute(
+            sql_query("UPDATE users SET avatar_mime = ?, avatar_data = ?, avatar_updated_at = ? WHERE id = ?"),
+            (detected_mime, encoded, now, user["id"]),
+        )
+        updated = conn.execute(sql_query("SELECT * FROM users WHERE id = ?"), (user["id"],)).fetchone()
+    return 200, {"ok": True, "user": public_user(row_to_user(updated))}
+
+
+class AvatarUploadHandler(ApiHandler):
+    def post(self) -> None:
+        def action():
+            if not AVATAR_UPLOAD_ENABLED:
+                raise ApiError(503, "头像上传暂时停用，请稍后再试。")
+            enforce_auth_rate(self.request.remote_ip)
+            user = self.require_user()
+            return save_avatar(user, self.read_json(max_bytes=AVATAR_MAX_BODY_BYTES))
+        self.execute_api(action)
+
+
+class ConfigHandler(ApiHandler):
+    def get(self) -> None:
+        self.finish({"ok": True, "avatarUploadEnabled": AVATAR_UPLOAD_ENABLED})
+
+
+class AvatarHandler(tornado.web.RequestHandler):
+    def get(self, user_id: str) -> None:
+        try:
+            uid = int(user_id)
+        except (TypeError, ValueError):
+            raise tornado.web.HTTPError(404)
+        if uid <= 0:
+            raise tornado.web.HTTPError(404)
+        with db_session() as conn:
+            row = conn.execute(
+                sql_query("SELECT avatar_mime, avatar_data FROM users WHERE id = ?"), (uid,)
+            ).fetchone()
+        if row is None or not row["avatar_data"]:
+            raise tornado.web.HTTPError(404)
+        try:
+            content = base64.b64decode(row["avatar_data"], validate=True)
+        except (binascii.Error, ValueError):
+            raise tornado.web.HTTPError(404)
+        self.set_header("Content-Type", row["avatar_mime"] or "application/octet-stream")
+        self.set_header("Content-Length", str(len(content)))
+        self.set_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.set_header("X-Content-Type-Options", "nosniff")
+        self.finish(content)
+
+
+def parse_replay_id(value: str) -> int:
+    try:
+        replay_id = int(value)
+    except (TypeError, ValueError):
+        raise ApiError(404, "复盘不存在或已删除。")
+    if replay_id <= 0:
+        raise ApiError(404, "复盘不存在或已删除。")
+    return replay_id
+
+
+class GameReplaysHandler(ApiHandler):
+    def get(self) -> None:
+        def action():
+            user = self.require_user()
+            return 200, {"ok": True, "replays": fetch_user_replays(user["id"])}
+        self.execute_api(action)
+
+
+class GameReplayDetailHandler(ApiHandler):
+    def get(self, replay_id: str) -> None:
+        def action():
+            user = self.require_user()
+            return 200, {"ok": True, "game": fetch_game_replay(parse_replay_id(replay_id), user)}
+        self.execute_api(action)
 
 
 def parse_discussion_id(value: str) -> int:
@@ -2157,7 +2486,7 @@ def make_app() -> tornado.web.Application:
     return tornado.web.Application(
         [
             (r"/", IndexHandler),
-            (r"/(index\.html|menu\.html|profile\.html|modes\.html|online\.html|leaderboard\.html|game\.html|discussions\.html|discussion\.html|admin\.html)", PageHandler),
+            (r"/(index\.html|menu\.html|profile\.html|modes\.html|online\.html|leaderboard\.html|game\.html|discussions\.html|discussion\.html|admin\.html|replay\.html)", PageHandler),
             (r"/css/(.*)", StaticAssetHandler, {"path": str(BASE_DIR / "css")}),
             (r"/js/(.*)", StaticAssetHandler, {"path": str(BASE_DIR / "js")}),
             (r"/ws", GameSocket),
@@ -2166,12 +2495,17 @@ def make_app() -> tornado.web.Application:
             (r"/api/login", LoginHandler),
             (r"/api/logout", LogoutHandler),
             (r"/api/account/delete", DeleteAccountHandler),
+            (r"/api/account/avatar", AvatarUploadHandler),
+            (r"/api/avatar/([0-9]+)", AvatarHandler),
+            (r"/api/config", ConfigHandler),
             (r"/api/me", MeHandler),
             (r"/api/leaderboard", LeaderboardHandler),
             (r"/api/stats", StatsHandler),
             (r"/api/discussions", DiscussionsHandler),
             (r"/api/discussions/([0-9]+)", DiscussionDetailHandler),
             (r"/api/discussions/([0-9]+)/replies", DiscussionRepliesHandler),
+            (r"/api/games", GameReplaysHandler),
+            (r"/api/games/([0-9]+)", GameReplayDetailHandler),
             (r"/api/admin/users", AdminUsersHandler),
             (r"/api/admin/users/([0-9]+)/(ban|admin)", AdminUserActionHandler),
         ],

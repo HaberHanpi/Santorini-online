@@ -1,7 +1,7 @@
-import { requireAuth, getAccount, apiRequest } from './api.js?v=14';
-import { $, escapeHtml, initShell, showToast } from './ui.js?v=14';
-import { getPlayerRank, formatRating } from './ranks.js?v=14';
-import { t, format } from './i18n.js?v=14';
+import { requireAuth, getAccount, apiRequest } from './api.js?v=18';
+import { $, escapeHtml, initShell, showToast } from './ui.js?v=18';
+import { getPlayerRank, formatRating } from './ranks.js?v=18';
+import { t, format } from './i18n.js?v=18';
 
 const listEl = $('#leaderboardList');
 const emptyEl = $('#leaderboardEmpty');

@@ -1,6 +1,6 @@
-import { requireAuth, apiRequest } from './api.js?v=14';
-import { $, escapeHtml, initShell, showToast } from './ui.js?v=14';
-import { t, format, getLanguage } from './i18n.js?v=14';
+import { requireAuth, apiRequest } from './api.js?v=18';
+import { $, escapeHtml, initShell, showToast } from './ui.js?v=18';
+import { t, format, getLanguage } from './i18n.js?v=18';
 
 const CATEGORIES = ['general', 'rules', 'strategy', 'review', 'feedback'];
 const listEl = $('#discussionList');

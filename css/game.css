@@ -1180,3 +1180,60 @@
   line-height: 1.2;
   white-space: nowrap;
 }
+
+
+/* 实时胜率评估 */
+.eval-card { padding: 13px 16px 14px; }
+.eval-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.eval-head .eyebrow { margin: 0 0 3px; font-size: 9px; }
+.eval-head h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+.eval-score {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(15, 45, 64, .06);
+  color: #5c7282;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.eval-score.is-red { color: #a84333; background: rgba(190, 75, 58, .1); }
+.eval-score.is-blue { color: #2e5fa8; background: rgba(47, 98, 179, .1); }
+.eval-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(15, 45, 64, .08);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .09);
+}
+.eval-bar-blue { width: 50%; height: 100%; background: linear-gradient(90deg, #7ba5e8 0%, #3568b8 100%); transition: width .3s ease; }
+.eval-bar-red { width: 50%; height: 100%; background: linear-gradient(90deg, #e08773 0%, #bd4b3a 100%); transition: width .3s ease; }
+.eval-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.eval-blue { color: #2f5fa8; }
+.eval-red { color: #b04434; }
+.eval-note { margin: 8px 0 0; color: #8195a1; font-size: 10.5px; line-height: 1.55; }

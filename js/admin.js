@@ -1,7 +1,7 @@
-import { requireAuth, apiRequest } from './api.js?v=14';
-import { $, escapeHtml, initShell, showToast } from './ui.js?v=14';
-import { t, format, getLanguage } from './i18n.js?v=14';
-import { formatRating } from './ranks.js?v=14';
+import { requireAuth, apiRequest } from './api.js?v=18';
+import { $, escapeHtml, initShell, showToast } from './ui.js?v=18';
+import { t, format, getLanguage } from './i18n.js?v=18';
+import { formatRating } from './ranks.js?v=18';
 
 const searchInput = $('#adminSearchInput');
 const refreshBtn = $('#adminRefreshBtn');
@@ -52,6 +52,7 @@ function renderUsers() {
         <div class="admin-user-main">
           <div class="admin-user-name-row">
             <strong>${escapeHtml(user.username)}</strong>
+            <span class="admin-online-tag${user.isOnline ? ' is-online' : ''}">${escapeHtml(t(user.isOnline ? 'admin.online' : 'admin.offline'))}</span>
             ${isSelf ? `<span class="discussion-op-tag">${escapeHtml(t('admin.you'))}</span>` : ''}
             ${user.isAdmin ? `<span class="admin-tag">${escapeHtml(t('admin.tag'))}</span>` : ''}
             ${user.isBanned ? `<span class="admin-banned-tag">${escapeHtml(t('admin.bannedTag'))}</span>` : ''}
@@ -70,12 +71,14 @@ function renderUsers() {
   }).join('');
 }
 
-async function loadUsers() {
+async function loadUsers(silent = false) {
   if (loading) return;
   loading = true;
   showError('');
-  loadingEl.hidden = false;
-  refreshBtn.disabled = true;
+  if (!silent) {
+    loadingEl.hidden = false;
+    refreshBtn.disabled = true;
+  }
   try {
     const data = await apiRequest('/api/admin/users');
     users = Array.isArray(data.users) ? data.users : [];
@@ -92,12 +95,14 @@ async function loadUsers() {
       return;
     }
     loadingEl.hidden = true;
-    listEl.innerHTML = '';
-    emptyEl.hidden = true;
+    if (!silent) {
+      listEl.innerHTML = '';
+      emptyEl.hidden = true;
+    }
     showError(error.message || t('admin.loadError'));
   } finally {
     loading = false;
-    refreshBtn.disabled = false;
+    if (!silent) refreshBtn.disabled = false;
   }
 }
 
@@ -156,10 +161,14 @@ async function handleAction(button) {
   initShell();
 
   searchInput.addEventListener('input', renderUsers);
-  refreshBtn.addEventListener('click', loadUsers);
+  refreshBtn.addEventListener('click', () => loadUsers());
   listEl.addEventListener('click', event => {
     const button = event.target.closest('button[data-action]');
     if (button && !button.disabled) handleAction(button);
   });
+  const presenceTimer = window.setInterval(() => {
+    if (!document.hidden) loadUsers(true);
+  }, 15000);
+  window.addEventListener('pagehide', () => window.clearInterval(presenceTimer));
   await loadUsers();
 })();

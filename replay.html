@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title data-i18n="title.replay">圣托里尼 · 对局复盘</title>
+  <link rel="stylesheet" href="css/base.css?v=18">
+  <link rel="stylesheet" href="css/pages.css?v=18">
+  <link rel="stylesheet" href="css/game.css?v=18">
+  <link rel="stylesheet" href="css/replay.css?v=18">
+  <link rel="stylesheet" href="css/responsive.css?v=18">
+</head>
+<body>
+<div class="app page-app replay-page">
+  <header class="topbar page-topbar">
+    <a class="brand brand-link" href="profile.html" aria-label="返回个人资料">
+      <svg class="brand-mark" viewBox="0 0 56 56" aria-hidden="true">
+        <defs>
+          <linearGradient id="brandBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#43b7d5"/>
+            <stop offset="1" stop-color="#084967"/>
+          </linearGradient>
+        </defs>
+        <rect width="56" height="56" rx="17" fill="url(#brandBg)"/>
+        <path d="M8 43h40" stroke="#f5d48c" stroke-width="2" stroke-linecap="round" opacity=".92"/>
+        <path d="M16 36V25.5C16 20.3 20.3 16 25.5 16h5C35.7 16 40 20.3 40 25.5V36" fill="#fffdf7"/>
+        <path d="M22 36V25.5c0-2.2 1.8-4 4-4h4c2.2 0 4 1.8 4 4V36" fill="#e7f6fa"/>
+        <path d="M28 16v-5" stroke="#fffdf7" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="28" cy="10" r="2.2" fill="#f3cb77"/>
+        <path d="M12 36h32" stroke="#fffdf7" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
+      <div class="brand-copy">
+        <p class="kicker" data-i18n="brand.kicker">AEGEAN DUEL · 双人对弈</p>
+        <h1 data-i18n="brand.name">圣托里尼</h1>
+        <p class="brand-sub" data-i18n="brand.sub">五路棋盘 · 建塔登顶</p>
+      </div>
+    </a>
+    <a class="user-chip" href="profile.html" data-user-chip aria-label="查看我的账号">
+      <span class="user-chip-avatar" data-user-initial>玩</span>
+      <span class="user-chip-copy">
+        <strong data-user-name>玩家</strong>
+        <small data-user-rating>1200 分</small>
+      </span>
+    </a>
+  </header>
+
+  <main class="page-main">
+    <a class="back-link" href="profile.html" data-i18n="replay.back">← 返回个人资料</a>
+    <div class="page-head">
+      <p class="eyebrow" data-i18n="eyebrow.replay">GAME REVIEW · 对局复盘</p>
+      <h2 class="page-title" data-i18n="replay.title">对局复盘</h2>
+      <p class="page-lead" data-i18n="replay.lead">逐步回放已完成的对局，并查看每一步的实时胜率评估。</p>
+    </div>
+
+    <div class="replay-layout">
+      <section class="replay-board-area" aria-label="复盘棋盘">
+        <div class="board-shell">
+          <div class="board-layout">
+            <div class="coords-y" id="coordsY" aria-hidden="true"></div>
+            <div id="board" class="board-grid replay-board" role="group" aria-label="复盘棋盘"></div>
+            <div class="coords-x" id="coordsX" aria-hidden="true"></div>
+          </div>
+        </div>
+        <div class="board-caption">
+          <span data-i18n="replay.captionLeft">先登三层者胜</span>
+          <span data-i18n="replay.captionRight">无路可走者负</span>
+        </div>
+      </section>
+
+      <aside class="replay-sidebar" aria-label="复盘操作与评估">
+        <section class="panel replay-controls" aria-label="复盘步骤">
+          <div class="replay-step-head">
+            <strong id="replayStepLabel">—</strong>
+            <span id="replayTurnLabel"></span>
+          </div>
+          <input class="replay-slider" id="replaySlider" type="range" min="0" max="0" value="0" step="1" aria-label="复盘进度">
+          <div class="replay-buttons">
+            <button class="btn btn-ghost" id="replayFirst" type="button" data-i18n="replay.first">首步</button>
+            <button class="btn btn-soft" id="replayPrev" type="button" data-i18n="replay.prev">上一步</button>
+            <button class="btn btn-gold" id="replayNext" type="button" data-i18n="replay.next">下一步</button>
+            <button class="btn btn-ghost" id="replayLast" type="button" data-i18n="replay.last">末步</button>
+          </div>
+          <p class="replay-action" id="replayAction" aria-live="polite"></p>
+        </section>
+
+        <section class="panel eval-card replay-eval-card" id="evalCard" aria-label="实时胜率">
+          <div class="eval-head">
+            <div>
+              <p class="eyebrow" data-i18n="eval.eyebrow">形势评估</p>
+              <h3 data-i18n="eval.title">实时胜率</h3>
+            </div>
+            <span class="eval-score" id="evalScore">—</span>
+          </div>
+          <div class="eval-bar" id="evalBar" role="img" aria-label="胜率条">
+            <span class="eval-bar-blue" id="evalBarBlue"></span>
+            <span class="eval-bar-red" id="evalBarRed"></span>
+          </div>
+          <div class="eval-legend">
+            <span class="eval-blue" id="evalBlue">—</span>
+            <span class="eval-red" id="evalRed">—</span>
+          </div>
+          <p class="eval-note" data-i18n="eval.note">根据棋子高度、机动性、中心控制与登顶威胁实时估算。</p>
+        </section>
+
+        <section class="panel replay-info" id="replayInfo" aria-label="对局信息"></section>
+      </aside>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/replay.js?v=18"></script>
+</body>
+</html>

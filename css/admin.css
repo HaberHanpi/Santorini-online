@@ -56,3 +56,36 @@
   .admin-user-row { align-items: flex-start; flex-wrap: wrap; }
   .admin-user-actions { width: 100%; justify-content: flex-start; max-width: none; padding-left: 50px; }
 }
+
+
+/* 在线 / 离线状态 */
+.admin-online-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 45, 64, .07);
+  color: #7b8b96;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.admin-online-tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .7;
+}
+.admin-online-tag.is-online {
+  background: rgba(46, 150, 92, .12);
+  color: #1f7a4a;
+}
+.admin-online-tag.is-online::before {
+  background: #2ea15f;
+  opacity: 1;
+  box-shadow: 0 0 0 3px rgba(46, 161, 95, .16);
+}

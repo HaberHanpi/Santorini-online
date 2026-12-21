@@ -179,7 +179,8 @@
 
 
 @media (max-width: 900px) {
-  .online-actions { order: 4; }
-  .log-card { order: 5; }
-  .rules-card { order: 6; }
+  .eval-card { order: 4; }
+  .online-actions { order: 5; }
+  .log-card { order: 6; }
+  .rules-card { order: 7; }
 }

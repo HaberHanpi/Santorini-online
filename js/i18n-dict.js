@@ -354,7 +354,19 @@ export const EN_TEXT = {
   '账号已被封禁。': 'This account has been banned.',
   '该账号已被封禁。': 'This account has been banned.',
   '对手账号已被封禁，房间已关闭。': "Your opponent's account has been banned. The room has been closed.",
-  '需要管理员权限。': 'Admin access required.'
+  '需要管理员权限。': 'Admin access required.',
+  '用户头像': 'User avatar',
+  '支持 JPG、JPEG、PNG、WebP，最大 2 MB': 'JPG, JPEG, PNG or WebP, up to 2 MB',
+  '更换头像': 'Change Avatar',
+  '实时胜率': 'Win Probability',
+  '胜率条': 'Win probability bar',
+  '复盘棋盘': 'Replay board',
+  '复盘进度': 'Replay progress',
+  '复盘步骤': 'Replay controls',
+  '复盘操作与评估': 'Replay controls and evaluation',
+  '对局信息': 'Game information',
+  '对局复盘': 'Game Review',
+  '返回个人资料': 'Back to Profile'
 };
 
 export const EN_PATTERNS = [

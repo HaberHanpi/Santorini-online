@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#083b57">
 <title data-i18n="title.profile">圣托里尼 · 我的</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%230d6684'/%3E%3Cpath d='M14 46h36M19 42V30a13 13 0 0 1 26 0v12' fill='%23fffdf7' stroke='%23fffdf7' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='13' r='3' fill='%23f3cb77'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/base.css?v=14">
-<link rel="stylesheet" href="css/pages.css?v=14">
-<link rel="stylesheet" href="css/responsive.css?v=14">
+<link rel="stylesheet" href="css/base.css?v=18">
+<link rel="stylesheet" href="css/pages.css?v=18">
+<link rel="stylesheet" href="css/responsive.css?v=18">
 </head>
 <body>
 <div class="app page-app">
@@ -45,7 +45,10 @@
 
     <section class="panel profile-card" aria-label="个人资料">
       <div class="profile-hero">
-        <span class="profile-avatar" id="profileAvatar" aria-hidden="true">玩</span>
+        <div class="profile-avatar-wrap">
+          <img class="profile-avatar-img" id="profileAvatarImg" alt="用户头像" hidden>
+          <span class="profile-avatar" id="profileAvatar" aria-hidden="true">玩</span>
+        </div>
         <div class="profile-id">
           <div class="profile-name-row">
             <strong id="profileName">玩家</strong>
@@ -75,6 +78,9 @@
       </div>
 
       <div class="profile-actions">
+        <input id="avatarInput" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>
+        <button class="btn btn-soft avatar-upload-label" id="avatarUploadLabel" type="button" data-i18n="avatar.change">更换头像</button>
+        <span class="avatar-upload-hint" data-i18n="avatar.hint">支持 JPG、JPEG、PNG、WebP，最大 2 MB</span>
         <a class="btn btn-soft" id="profileAdminLink" href="admin.html" hidden>管理后台</a>
         <button class="btn btn-ghost" id="profileLogoutBtn" type="button">退出登录</button>
         <a class="btn btn-soft" href="menu.html">返回主菜单</a>
@@ -87,6 +93,21 @@
         </div>
         <button class="btn btn-danger" id="profileDeleteBtn" type="button">注销账号</button>
       </div>
+    </section>
+
+    <section class="panel replay-history-panel" aria-labelledby="replayHistoryTitle">
+      <div class="replay-history-head">
+        <div>
+          <p class="eyebrow" data-i18n="profile.replaysEyebrow">GAME REVIEW</p>
+          <h2 id="replayHistoryTitle" data-i18n="profile.replaysTitle">对局复盘</h2>
+          <p class="replay-history-lead" data-i18n="profile.replaysLead">选择已完成的联机对局，逐步回放并查看每一步的实时胜率。</p>
+        </div>
+        <button class="btn btn-ghost" id="replayHistoryRefresh" type="button" data-i18n="profile.replaysRefresh">刷新</button>
+      </div>
+      <p class="lobby-error" id="replayHistoryError" role="alert" hidden></p>
+      <div class="replay-history-loading" id="replayHistoryLoading" data-i18n="profile.replaysLoading">正在加载复盘列表…</div>
+      <div class="replay-history-empty" id="replayHistoryEmpty" hidden data-i18n="profile.replaysEmpty">暂无已完成的对局。完成一场联机对局后会出现在这里。</div>
+      <div class="replay-history-list" id="replayHistoryList"></div>
     </section>
   </main>
 </div>
@@ -115,6 +136,6 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="js/profile.js?v=14"></script>
+<script type="module" src="js/profile.js?v=18"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 const ACCOUNT_KEY = 'santorini-account-v1';
-const AUTH_PAGES = /^(?:menu|profile|modes|online|leaderboard|game|discussions|discussion|admin)\.html(?:\?[^#]*)?$/;
+const AUTH_PAGES = /^(?:menu|profile|modes|online|leaderboard|game|discussions|discussion|admin|replay)\.html(?:\?[^#]*)?$/;
 
 export function normalizeUser(user) {
   if (!user || typeof user.username !== 'string') return null;
@@ -18,7 +18,8 @@ export function normalizeUser(user) {
     wins: Number.isFinite(wins) ? Math.max(0, Math.round(wins)) : 0,
     losses: Number.isFinite(losses) ? Math.max(0, Math.round(losses)) : 0,
     isAdmin: Boolean(user.isAdmin),
-    isBanned: Boolean(user.isBanned)
+    isBanned: Boolean(user.isBanned),
+    avatarUrl: typeof user.avatarUrl === 'string' ? user.avatarUrl : ''
   };
 }
 
